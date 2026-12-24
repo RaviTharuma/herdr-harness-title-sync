@@ -4,7 +4,7 @@ Run the [checks](TESTING.md), review [license terms](LEGAL.md) and match the plu
 
 ```toon
 release[1]{repository,version,tag}:
-  RaviTharuma/herdr-harness-title-sync,0.1.3,v0.1.3
+  RaviTharuma/herdr-harness-title-sync,0.1.4,v0.1.4
 ```
 
 Once the tag is available, try the [install and actions](README.md) on Linux and macOS before announcing availability. Source distribution needs no separate binary release workflow. See [suggested topics](SEO.md).

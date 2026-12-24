@@ -18,15 +18,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Small non-blocking gaps from the review, fix them with the next change:
-
-```toon
-gaps[4]{input,result}:
-  "`✳ Claude --resume fails on macOS`",a bare harness name plus flag hides a sentence-shaped title
-  "`omp: ✳ codex: ✳ test login`",a ✳ behind a foreign harness name stays
-  "`--verbose` from a session database",flag-only titles are hidden from every source
-  "thousands of stacked prefixes",cleaning is quadratic; cap the raw title length first
-```
+Branch `fix-v014-title-gaps` closes the four review gaps for `v0.1.4`; PR, verdict and head SHA are recorded in Beads `aidev-a4s3`. After the merge, tag `v0.1.4`, publish the release, update DEV-001 and agent-001 and compare the running script's sha256 with the tag. The Macs belong to the macbook16 Claude session.
 
 ## Open decisions
 

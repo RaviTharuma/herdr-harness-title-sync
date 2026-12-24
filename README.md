@@ -14,7 +14,7 @@ examples[3]{agent,terminalTitle,paneTitle}:
 Use Herdr 0.9.0 or later and Python 3.10 or later on Linux or macOS. Only the Python standard library is required. Install it with:
 
 ```sh
-herdr plugin install RaviTharuma/herdr-harness-title-sync --ref v0.1.3
+herdr plugin install RaviTharuma/herdr-harness-title-sync --ref v0.1.4
 ```
 
 Start immediately and check the daemon:

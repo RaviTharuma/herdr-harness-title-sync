@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.4
+
+Four small title gaps from the 0.1.3 review are closed.
+
+```toon
+fixed[4]{area,change}:
+  launch commands,"a harness name counts as a launch command only when flags and their values are all that follow, so `✳ Claude --resume fails on macOS` shows while `codex --model x -c y=1` stays hidden"
+  stacked names,"spinner frames and ✳ go behind every kept foreign harness name, so `omp: ✳ codex: ✳ test login` shows as `OMP: codex: test login`"
+  database titles,"a session database title made of flags, such as `--verbose`, is kept; only a terminal title of flags alone is hidden"
+  long titles,"only the first 512 characters of a title are read, so thousands of stacked prefixes no longer take seconds"
+```
+
 ## 0.1.3
 
 Three title gaps are closed at their cause, not by matching the exact inputs.
