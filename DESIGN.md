@@ -9,6 +9,6 @@ examples[3]{agent,input,result}:
   amp,~/project,no report
 ```
 
-Prefer no report to a misleading default. See [Integrations](INTEGRATIONS.md) for the Hermes and Devin fallback.
+Prefer no report to a misleading default. Shell prompts, paths, stock harness names, lowercase command names and a lowercase word followed by a flag or path are not task titles. See [Integrations](INTEGRATIONS.md) for the Hermes and Devin fallback.
 
 Also follow `~/.agents/DESIGN.md`.

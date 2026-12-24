@@ -327,6 +327,32 @@ class SyncTests(unittest.TestCase):
 
                     self.assertEqual(calls, [])
 
+    def test_rejects_prompts_commands_and_stock_names(self) -> None:
+        for title in (
+            "user@example: ~/projects/x", "user@example: /srv", "~", "src/secret/app.py",
+            "vim /etc/passwd", "git push origin main", "sudo rm -rf /tmp/x", "ssh example",
+            "python3 -B x.py", "node /usr/bin/claude", "make -j8", "find . -name x",
+            "claude --dangerously-skip-permissions", "codex -p work", "npm run dev",
+            "✳ Claude Code", "Codex CLI", "OpenAI Codex",
+        ):
+            with self.subTest(title=title):
+                self.assertIsNone(self.module.desired_title({"agent": "codex", "terminal_title": title}))
+
+    def test_keeps_task_titles_that_resemble_commands(self) -> None:
+        for title in (
+            "Git push fails in CI", "make login faster", "find the slow query",
+            "Fix the --verbose flag", "Python 3.14 migration", "Review a/b testing",
+            "go through open issues", "Claude Code hooks cleanup",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(
+                    self.module.desired_title({"agent": "codex", "terminal_title": title}), f"Codex: {title}"
+                )
+        self.assertEqual(
+            self.module.desired_title({"agent": "claude", "terminal_title": "Claude - Fix parser"}),
+            "Claude: Fix parser",
+        )
+
     def test_reads_devin_title_by_reported_session_id(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             database = (

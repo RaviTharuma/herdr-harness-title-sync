@@ -30,7 +30,7 @@ To pause syncing, run:
 herdr plugin action invoke stop --plugin ravitharuma.harness-title-sync
 ```
 
-Herdr records action output in `herdr plugin log list --plugin ravitharuma.harness-title-sync`. Agent detection respects a manual stop. Explicit start or the next Herdr server startup resumes syncing. The daemon runs once per Herdr session and ends with it. No separate system service is needed.
+Herdr records action output in `herdr plugin log list --plugin ravitharuma.harness-title-sync`. Herdr runs actions in the background, so let `stop` finish before you invoke `start`. Agent detection respects a manual stop. Explicit start or the next Herdr server startup resumes syncing. The daemon runs once per Herdr session and ends with it. No separate system service is needed.
 
 ## Missing a title?
 

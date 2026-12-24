@@ -59,14 +59,25 @@ PREFIX_RE = re.compile(
 )
 SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
-HOST_PATH_RE = re.compile(r"^[^\s@]+@[^\s:]+:(?:~|/)")
+HOST_PATH_RE = re.compile(r"^[^\s@]+@[^\s:]+:\s*(?:~|/)")
 PATH_PREFIX_RE = re.compile(
     r"^(?:file://|[A-Za-z]:[\\/]|\\\\|/|~/|\./|\.\./|\{)", re.IGNORECASE
 )
 DEFAULT_TITLE_KEYS = {
     re.sub(r"[-_ ]+", "-", title.casefold())
-    for title in (*BRANDS, *BRANDS.values(), "oc", "π")
+    for title in (
+        *BRANDS, *BRANDS.values(), "oc", "π",
+        "claude code", "codex cli", "openai codex", "cursor cli", "grok cli", "hermes agent",
+    )
 }
+# Chat titles rarely start with these exact lowercase words; hiding one beats leaking a command.
+COMMANDS = frozenset(
+    "awk bash brew bun bunx cargo cd chmod chown cp curl deno docker exec fish gh git grep helm htop "
+    "journalctl jq kubectl ln ls mkdir mise mosh mv nano node npm npx nvim pip pip3 pnpm psql python "
+    "python3 rg rm rsync scp sed sh ssh su sudo systemctl tail tar tmux tssh uv uvx vi vim wget yarn zsh".split()
+)
+# A harness binary, or any other lowercase word, followed by a flag or path argument.
+COMMAND_ARGUMENT_RE = re.compile(r"^[a-z][a-z0-9_.+-]*\s+(?:--?[A-Za-z]|~?/|\.{1,2}(?:/|\s|$))")
 
 
 class SyncError(RuntimeError):
@@ -201,11 +212,13 @@ def _is_shell_title(text: str) -> bool:
     lowered = text.casefold()
     if not text or HOST_PATH_RE.match(text) or PATH_PREFIX_RE.match(text):
         return True
-    if lowered.startswith(("exec ", "cd ", "bash ", "zsh ", "fish ", "sh ", "python ")):
+    if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
+        return True
+    if text == "~" or ("/" in text and " " not in text):
         return True
     if lowered.endswith((" sh -lc", " bash -lc", " zsh -lc")):
         return True
-    return lowered in {"bash", "fish", "sh", "zsh", "python", "node"}
+    return lowered in COMMANDS
 
 
 def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | None:
@@ -221,7 +234,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     normalized = _normalize(raw)
     cleaned = _clean(normalized)
     classified = _classification_title(normalized)
-    if _is_shell_title(classified) or _is_default_title(classified) or _is_default_title(cleaned):
+    if _is_shell_title(normalized) or _is_shell_title(classified) or _is_default_title(classified) or _is_default_title(cleaned):
         return None
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
@@ -504,12 +517,12 @@ def session_state_dir(socket_path: str) -> Path:
     return state
 
 
-def take_lock(lock_fd: int, wait: float) -> bool:
+def take_lock(lock_fd: int, wait: float, mode: int = fcntl.LOCK_EX) -> bool:
     """Try the worker lock; a start waits briefly for a worker that is exiting."""
     deadline = time.monotonic() + wait
     while True:
         try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock_fd, mode | fcntl.LOCK_NB)
             return True
         except BlockingIOError:
             if time.monotonic() >= deadline:
@@ -552,13 +565,13 @@ def main() -> int:
             return 0
         lock_fd = open_state_file(state / "worker.lock", os.O_RDWR)
         try:
-            if not take_lock(lock_fd, wait=0.5 if action == "start" else 0):
-                if action == "status":
-                    print("running")
-                return 0
             if action == "status":
-                print("stopped")
-            elif not stopped.exists():
+                # Shared, so simultaneous checks do not mistake each other for the worker.
+                print("stopped" if take_lock(lock_fd, 0, fcntl.LOCK_SH) else "running")
+                return 0
+            if not take_lock(lock_fd, wait=0.5 if action == "start" else 0.1):
+                return 0
+            if not stopped.exists():
                 validate_socket(path)
                 script = Path(sys.argv[0]).resolve()
                 with os.fdopen(open_state_file(state / "worker.log", os.O_WRONLY | os.O_APPEND), "ab") as log:
