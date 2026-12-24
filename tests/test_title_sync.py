@@ -352,7 +352,7 @@ class SyncTests(unittest.TestCase):
             "Git push fails in CI", "make login faster", "find the slow query",
             "Fix the --verbose flag", "Python 3.14 migration", "Review a/b testing",
             "go through open issues", "Claude Code hooks cleanup", "Codex resume loses -m flag",
-            "[WIP] Fix parser", "CI/CD", "API: /users returns 500", "codex title sync",
+            "[WIP] Fix parser", "https://example.com/a VS https://example.com/b", "CI/CD", "API: /users returns 500", "codex title sync",
         ):
             with self.subTest(title=title):
                 self.assertEqual(
