@@ -256,7 +256,8 @@ class TitleTests(unittest.TestCase):
             with self.subTest(agent=agent, title=title):
                 self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
         # Behind the symbol a command is still a command.
-        for agent, title in (("omp", "omp: π git status"), ("omp", "π git status"), ("pi", "π git status"), ("omp", "omp: Codex: π git status")):
+        for agent, title in (("omp", "omp: π git status"), ("omp", "π git status"), ("pi", "π git status"), ("omp", "omp: Codex: π git status"),
+            ("omp", "omp: π ⠋ --help"), ("omp", "omp: π > --help"), ("pi", "pi: π | --resume")):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
 

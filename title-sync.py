@@ -236,7 +236,8 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
     while True:
         undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
         peeled = PREFIX_RE.sub("", undecorated).strip()
-        if brand is not None and _names_brand("π", brand):
+        # One layer per pass, so the flags check still sees "--help" in "omp: π ⠋ --help".
+        if peeled == undecorated and brand is not None and _names_brand("π", brand):
             peeled = PI_SYMBOL_RE.sub("", peeled)
         if peeled == titles[-1]:
             return titles
