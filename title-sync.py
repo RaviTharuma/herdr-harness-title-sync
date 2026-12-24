@@ -376,6 +376,7 @@ def list_panes(path: str) -> list[dict[str, Any]]:
 
 
 def reconcile(path: str, managed: dict[str, str]) -> None:
+    _is_installed.cache_clear()  # A program installed since the last refresh counts from now on.
     panes = list_panes(path)
     seen: set[str] = set()
     for pane in panes:

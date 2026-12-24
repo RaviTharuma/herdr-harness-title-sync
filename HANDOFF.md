@@ -18,7 +18,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-After the merge, tag `v0.1.3`, publish the release and run `herdr plugin update ravitharuma.harness-title-sync --yes` on each host. Decide whether the Raspberry Pi gets the plugin; it has no install.
+After the merge, tag `v0.1.3`, publish the release and run `herdr plugin update ravitharuma.harness-title-sync --yes` on each host.
 
 ```toon
 fixed[3]{input,result}:
@@ -33,6 +33,6 @@ None for documentation. See [Decisions](DECISIONS.md).
 
 ## Gotchas
 
-The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt.
+The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt. Stacked peeling removes any harness name, so `π > Codex: rate limits` shows as `OMP: rate limits`, and `Hermes -1 offset` without a colon is not treated as a prefix.
 
 Also follow `~/.agents/HANDOFF.md` if present.
