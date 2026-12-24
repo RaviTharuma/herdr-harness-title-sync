@@ -54,10 +54,11 @@ BRANDS = {
 PREFIX_RE = re.compile(
     r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—]+\s*)",
+    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—]+|[\u2800-\u28ff]+)\s*",
     re.IGNORECASE,
 )
-SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
+# Braille frames animate while a harness works; a copied frame would freeze in the pane title.
+SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(

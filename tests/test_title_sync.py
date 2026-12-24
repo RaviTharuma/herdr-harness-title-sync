@@ -62,25 +62,36 @@ class TitleTests(unittest.TestCase):
             "OpenCode: Aktueller Stand in Kürze",
         )
 
-    def test_preserves_valid_arbitrary_spinner_decorated_title(self) -> None:
+    def test_removes_spinner_frame_after_harness_prefix(self) -> None:
         pane = {
             "agent": "hermes",
             "terminal_title_stripped": "Hermes: ⠋ PR #814 recovery review",
         }
         self.assertEqual(
             self.module.desired_title(pane),
-            "Hermes: ⠋ PR #814 recovery review",
+            "Hermes: PR #814 recovery review",
         )
 
-    def test_preserves_decoration_before_valid_harness_prefix(self) -> None:
+    def test_removes_spinner_frame_before_harness_prefix(self) -> None:
         pane = {
             "agent": "hermes",
             "terminal_title_stripped": "⠋ Hermes: PR #814 recovery review",
         }
         self.assertEqual(
             self.module.desired_title(pane),
-            "Hermes: ⠋ PR #814 recovery review",
+            "Hermes: PR #814 recovery review",
         )
+
+    def test_title_is_stable_across_spinner_frames(self) -> None:
+        titles = {
+            self.module.desired_title({"agent": "omp", "terminal_title_stripped": f"π {frame} Review the rollout"})
+            for frame in ("⠋", "⠇", "⣠", ">")
+        }
+        self.assertEqual(titles, {"OMP: Review the rollout"})
+
+    def test_keeps_other_leading_symbols(self) -> None:
+        pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
+        self.assertEqual(self.module.desired_title(pane), "Hermes: 🚀 Launch review")
 
     def test_rejects_shell_paths_commands_and_unknown_harnesses(self) -> None:
         rejected = (
