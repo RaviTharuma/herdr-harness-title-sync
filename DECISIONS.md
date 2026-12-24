@@ -3,7 +3,7 @@
 These choices apply to the initial plugin release. See [Architecture](ARCHITECTURE.md) for lifecycle details.
 
 ```toon
-accepted[8]{date,choice,reason}:
+accepted[9]{date,choice,reason}:
   2026-12-21,native Herdr startup,avoid separate service configuration
   2026-12-21,detected agent identity,manual labels can be misleading
   2026-12-21,expiring metadata,limit stale titles after daemon failure
@@ -12,6 +12,7 @@ accepted[8]{date,choice,reason}:
   2026-12-24,detached worker that ends with its socket,Herdr has no supervised plugin daemon and herdr-bar uses the same pattern
   2026-12-24,end-to-end test against real Herdr,synthetic events had hidden a wrong event name
   2026-12-24,start during a stop resumes the old worker,otherwise a quick stop and start left no worker running
+  2026-12-24,a bare installed program with at most one argument is a command,a fixed word list missed tools such as make; database titles and titles behind a harness name are exempt because a harness wrote them
 ```
 
 Also follow `~/.agents/DECISIONS.md` if present.

@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import fcntl
+import functools
 import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -52,12 +54,17 @@ BRANDS = {
     "prime": "Prime",
 }
 
-PREFIX_RE = re.compile(
-    r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
+HARNESS_NAMES = (
+    r"(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—\u2800-\u28ff]\s*)+",
-    re.IGNORECASE,
+    r"openclaw|opencode|oc|pi|prime|π)"
 )
+# Dashes are a separator only before space, another separator or the end; "-1" and "--verbose" are title text.
+PREFIX_RE = re.compile(
+    rf"^(?P<name>{HARNESS_NAMES})\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
+)
+LAUNCH_RE = re.compile(rf"^{HARNESS_NAMES}\s+--?[A-Za-z]", re.IGNORECASE)
+FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
@@ -186,16 +193,35 @@ def _normalize(text: str) -> str:
     return " ".join(text.split()).strip()
 
 
-def _clean(text: str) -> str:
+def _names_brand(name: str, brand: str) -> bool:
+    key = re.sub(r"[- ]+", "-", name.casefold())
+    return BRANDS.get(key) == brand or (key, brand) in {("π", "OMP"), ("π", "Pi"), ("oc", "OpenCode")}
+
+
+def _clean(text: str, brand: str | None = None) -> str:
     text = _normalize(text)
-    text = SPINNER_RE.sub("", text)
-    text = PREFIX_RE.sub("", text).strip()
-    decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
-    if decoration:
-        suffix = text[decoration.end() :]
-        symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
-        text = symbols + PREFIX_RE.sub("", suffix)
-    return SPINNER_RE.sub("", text).strip()
+    first = True
+    while True:  # Harness names can stack, as in "omp: π ⠋ Review".
+        previous = text
+
+        def peel(match: re.Match[str]) -> str:
+            # Past the first name only the pane's own harness is peeled, so "OMP: Codex: rate limits" keeps "Codex".
+            nonlocal first
+            if first or brand is None or _names_brand(match["name"], brand):
+                first = False
+                return ""
+            return re.sub(r"\s*[\u2800-\u28ff]+", "", match[0]).rstrip() + " "  # The frame still animates.
+
+        text = SPINNER_RE.sub("", text)
+        text = PREFIX_RE.sub(peel, text).strip()
+        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+        if decoration:
+            suffix = text[decoration.end() :]
+            symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
+            text = symbols + PREFIX_RE.sub(peel, suffix)
+        text = SPINNER_RE.sub("", text).strip()
+        if text == previous:
+            return text
 
 
 def _classification_titles(text: str) -> list[str]:
@@ -210,6 +236,11 @@ def _classification_titles(text: str) -> list[str]:
         titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
 
 
+@functools.lru_cache(maxsize=512)
+def _is_installed(program: str) -> bool:
+    return shutil.which(program) is not None
+
+
 def _is_default_title(text: str) -> bool:
     return re.sub(r"[-_ ]+", "-", text.casefold()) in DEFAULT_TITLE_KEYS
 
@@ -220,6 +251,8 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
+    if FLAGS_ONLY_RE.fullmatch(text):
+        return True  # Flags left over from a launch command, such as "--help".
     if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
     if re.match(r"[A-Z_][A-Z0-9_]*=", text):
@@ -229,6 +262,12 @@ def _is_shell_title(text: str) -> bool:
     if lowered.endswith((" sh -lc", " bash -lc", " zsh -lc")):
         return True
     return lowered in COMMANDS
+
+
+def _is_installed_command(text: str) -> bool:
+    """An installed program with at most one argument, such as "make test"; longer titles are usually prose."""
+    program = re.fullmatch(r"([a-z][a-z0-9_.+-]*)(?: \S+)?", text)
+    return bool(program and _is_installed(program[1]))
 
 
 def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | None:
@@ -241,13 +280,19 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
         or fallback
         or ""
     )
+    # A session database holds chat titles, never shell output, so "sort imports" there is a task.
+    from_database = fallback is not None and not (pane.get("terminal_title_stripped") or pane.get("terminal_title"))
     normalized = _normalize(raw)
-    cleaned = _clean(normalized)
+    cleaned = _clean(normalized, brand)
     classified = _classification_titles(normalized)
     if any(map(_is_shell_title, filter(None, classified))) or not classified[-1] or any(
         map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified[-1], cleaned))
     ):
         return None
+    # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
+    bare = re.sub(r"^[^\wπ./~{\\]+", "", normalized)
+    if not from_database and (_is_installed_command(bare) or LAUNCH_RE.match(bare)):
+        return None  # Such as "make test" or "Hermes --resume".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
     return f"{brand}: {cleaned}" if cleaned else None
@@ -347,6 +392,7 @@ def list_panes(path: str) -> list[dict[str, Any]]:
 
 
 def reconcile(path: str, managed: dict[str, str]) -> None:
+    _is_installed.cache_clear()  # A program installed since the last refresh counts from now on.
     panes = list_panes(path)
     seen: set[str] = set()
     for pane in panes:
