@@ -2,7 +2,7 @@
 
 ## Current status
 
-Last updated: 2026-12-24, Claude on DEV-001. `v0.1.5` is released from PR #13 (merge `46fc1d820311aa4316286c180458e4bc44a94f9f`, reviewed head `20d803a7ac71035a96bc741a297d9227ce6b1a0a`, Claude Opus ACCEPT on that head, CI green). It runs on DEV-001 and agent-001; on each the running `title-sync.py` has the tag's sha256 (prefix `a035e0161966b71e`), with one worker. macbook13 and macbook16 still run `v0.1.3`. Beads `aidev-a4s3`. Holds: none.
+Last updated: 2026-12-24, Claude on DEV-001. `v0.1.5` is released from PR #13 (merge `46fc1d820311aa4316286c180458e4bc44a94f9f`, reviewed head `20d803a7ac71035a96bc741a297d9227ce6b1a0a`, Claude Opus ACCEPT on that head, CI green). It runs on DEV-001 and agent-001; on each the running `title-sync.py` has the tag's sha256 (prefix `a035e0161966b71e`), with one worker. macbook13 and macbook16 still run `v0.1.3`. Tracked in Beads `aidev-a4s3` (closed) and `aidev-qo1t` (Mac rollout). Holds: none.
 
 ```toon
 release[6]{version,stage}:
@@ -20,7 +20,9 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-The macbook16 Claude session updates macbook13 and macbook16 to `v0.1.5` when their load ratio is below 1.2, and compares the running script's sha256 with the tag. Small non-blocking gaps from the reviews, fix them with the next change:
+The macbook16 Claude session updates macbook13 and macbook16 to `v0.1.5` when their load ratio is below 1.2, and compares the running script's sha256 with the tag; tracked in Beads `aidev-qo1t`.
+
+Fix these small, non-blocking review gaps with the next change:
 
 ```toon
 gaps[2]{input,result}:
