@@ -61,7 +61,7 @@ SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
-    r"^\[?[\w.-]+@[\w.-]+(?:[\s:\]]|$)|^[a-z0-9.-]+:\s*(?:~|/(?!/))|(?:^|\s)~(?:/\S*)?$|^\[[^\]\s]+\] \S+ /\S*$"
+    r"^\[?[\w.-]+@[\w.-]+(?:[\s:\]]|$)|^[a-z0-9.-]+:\s*(?:~|/(?!/))|(?:^|\s)~(?:/\S*)?$|^\[[^\]\s]+\] (?:\S+ )?/\S*$"
 )
 PATH_PREFIX_RE = re.compile(
     r"^(?:file://|[A-Za-z]:[\\/]|\\\\|/|~/|\./|\.\./|\{)", re.IGNORECASE
@@ -242,7 +242,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     cleaned = _clean(normalized)
     classified = _classification_title(normalized)
     if _is_shell_title(normalized) or _is_shell_title(classified) or any(
-        map(_is_default_title, (normalized, classified, cleaned))
+        map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified, cleaned))
     ):
         return None
     available = MAX_TITLE_CHARS - len(brand) - 2

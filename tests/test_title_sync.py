@@ -336,7 +336,7 @@ class SyncTests(unittest.TestCase):
             "codex resume 0000-11 -m example-model -c x=1", "opencode run --model example Fix it",
             "✳ Claude Code", "Codex CLI", "OpenAI Codex",
             "user@example ~/projects/x", "example: ~/projects/x", "example: /srv/x", "user@example",
-            "[user@example projects]$", "[example] codex ~/p/x", "[example] vim /srv/x", "codex ~",
+            "[user@example projects]$", "[example] codex ~/p/x", "[example] vim /srv/x", "[example] /srv/x", "[example] /", "codex ~",
             "codex resume 0000-11", "ENV=1 codex",
         ):
             with self.subTest(title=title):
@@ -345,7 +345,8 @@ class SyncTests(unittest.TestCase):
     def test_rejects_every_bare_agent_id(self) -> None:
         for agent in self.module.BRANDS:
             with self.subTest(agent=agent):
-                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title": agent}))
+                for title in (agent, f"✳ {agent}"):
+                    self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title": title}))
 
     def test_keeps_task_titles_that_resemble_commands(self) -> None:
         for title in (
