@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""Mirror trusted harness terminal titles into Herdr pane metadata."""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import signal
+import socket
+import sqlite3
+import stat
+import subprocess
+import sys
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+PLUGIN_ID = "ravitharuma.harness-title-sync"
+SOURCE = f"plugin:{PLUGIN_ID}"
+TTL_MS = 60_000
+REFRESH_SECONDS = 20
+MAX_TITLE_CHARS = 160
+MAX_LINE_BYTES = 512 * 1024
+
+BRANDS = {
+    "agy": "AGY",
+    "amp": "Amp",
+    "antigravity": "AGY",
+    "claude": "Claude",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "cursor-agent": "Cursor",
+    "devin": "Devin",
+    "grok": "Grok",
+    "hermes": "Hermes",
+    "oh-my-openagent": "Oh My OpenAgent",
+    "oh-my-pi": "OMP",
+    "omo": "Oh My OpenAgent",
+    "omo-native": "OmO Native",
+    "omp": "OMP",
+    "openclaw": "OpenClaw",
+    "opencode": "OpenCode",
+    "pi": "Pi",
+    "pi-agent": "Pi",
+    "prime": "Prime",
+}
+
+PREFIX_RE = re.compile(
+    r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
+    r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
+    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—]+\s*)",
+    re.IGNORECASE,
+)
+SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
+ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
+HOST_PATH_RE = re.compile(r"^[^\s@]+@[^\s:]+:(?:~|/)")
+PATH_PREFIX_RE = re.compile(
+    r"^(?:file://|[A-Za-z]:[\\/]|\\\\|/|~/|\./|\.\./|\{)", re.IGNORECASE
+)
+DEFAULT_TITLE_KEYS = {
+    re.sub(r"[-_ ]+", "-", title.casefold())
+    for title in (*BRANDS, *BRANDS.values(), "oc", "π")
+}
+
+
+class SyncError(RuntimeError):
+    """Local transport or protocol failure."""
+
+
+class LineSocket:
+    """Bounded NDJSON Unix-socket connection."""
+
+    def __init__(self, path: str) -> None:
+        validate_socket(path)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.buffer = b""
+        try:
+            self.sock.settimeout(5)
+            self.sock.connect(path)
+        except OSError as exc:
+            self.sock.close()
+            raise SyncError(f"connect failed: {exc}") from exc
+
+    def close(self) -> None:
+        self.sock.close()
+
+    def send(self, payload: dict[str, Any]) -> None:
+        data = (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+        if len(data) > MAX_LINE_BYTES:
+            raise SyncError("request exceeds line limit")
+        try:
+            self.sock.sendall(data)
+        except OSError as exc:
+            raise SyncError(f"send failed: {exc}") from exc
+
+    def read(self, timeout: float, *, required: bool = False) -> dict[str, Any] | None:
+        self.sock.settimeout(max(0.05, timeout))
+        while b"\n" not in self.buffer:
+            try:
+                chunk = self.sock.recv(min(64 * 1024, MAX_LINE_BYTES))
+            except socket.timeout:
+                if required:
+                    raise SyncError("timeout waiting for Herdr")
+                return None
+            except OSError as exc:
+                raise SyncError(f"read failed: {exc}") from exc
+            if not chunk:
+                raise SyncError("Herdr socket closed")
+            self.buffer += chunk
+            if len(self.buffer) > MAX_LINE_BYTES:
+                raise SyncError("response exceeds line limit")
+        line, self.buffer = self.buffer.split(b"\n", 1)
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise SyncError(f"invalid Herdr JSON: {exc}") from exc
+        if not isinstance(value, dict):
+            raise SyncError("Herdr response is not an object")
+        return value
+
+
+def home_dir() -> Path:
+    return Path(os.path.expanduser("~"))
+
+
+def validate_socket(path: str) -> None:
+    try:
+        details = os.lstat(path)
+    except OSError as exc:
+        raise SyncError(f"socket unavailable: {exc}") from exc
+    if stat.S_ISLNK(details.st_mode) or not stat.S_ISSOCK(details.st_mode):
+        raise SyncError("Herdr path is not a direct Unix socket")
+    if details.st_mode & 0o077:
+        raise SyncError("Herdr socket must not be accessible by group or others")
+    if hasattr(os, "getuid") and details.st_uid != os.getuid():
+        raise SyncError("Herdr socket belongs to a different user")
+
+
+def rpc(path: str, method: str, params: dict[str, Any]) -> Any:
+    connection = LineSocket(path)
+    try:
+        request_id = f"title-sync-{time.monotonic_ns()}"
+        connection.send({"id": request_id, "method": method, "params": params})
+        response = connection.read(5, required=True)
+        assert response is not None
+        if response.get("id") != request_id:
+            raise SyncError("Herdr response id mismatch")
+        error = response.get("error")
+        if error is not None:
+            raise SyncError(str(error))
+        return response.get("result")
+    finally:
+        connection.close()
+
+
+def _brand(pane: dict[str, Any]) -> str | None:
+    agent = str(pane.get("agent") or "").strip().lower()
+    return BRANDS.get(agent)
+
+
+def _normalize(text: str) -> str:
+    text = ANSI_RE.sub("", text)
+    text = "".join(" " if unicodedata.category(char).startswith("C") else char for char in text)
+    return " ".join(text.split()).strip()
+
+
+def _clean(text: str) -> str:
+    text = _normalize(text)
+    text = SPINNER_RE.sub("", text)
+    text = PREFIX_RE.sub("", text).strip()
+    decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+    if decoration:
+        suffix = text[decoration.end() :]
+        text = text[: decoration.end()] + PREFIX_RE.sub("", suffix)
+    return SPINNER_RE.sub("", text).strip()
+
+
+def _classification_title(text: str) -> str:
+    candidate = _normalize(text)
+    while True:
+        classified = re.sub(
+            r"^[^\wπ./~{\\]+", "", candidate, flags=re.UNICODE
+        )
+        classified = PREFIX_RE.sub("", classified).strip()
+        if classified == candidate:
+            return classified
+        candidate = classified
+
+
+def _is_default_title(text: str) -> bool:
+    return re.sub(r"[-_ ]+", "-", text.casefold()) in DEFAULT_TITLE_KEYS
+
+
+def _is_shell_title(text: str) -> bool:
+    lowered = text.casefold()
+    if not text or HOST_PATH_RE.match(text) or PATH_PREFIX_RE.match(text):
+        return True
+    if lowered.startswith(("exec ", "cd ", "bash ", "zsh ", "fish ", "sh ", "python ")):
+        return True
+    if lowered.endswith((" sh -lc", " bash -lc", " zsh -lc")):
+        return True
+    return lowered in {"bash", "fish", "sh", "zsh", "python", "node"}
+
+
+def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | None:
+    brand = _brand(pane)
+    if brand is None:
+        return None
+    raw = str(
+        pane.get("terminal_title_stripped")
+        or pane.get("terminal_title")
+        or fallback
+        or ""
+    )
+    normalized = _normalize(raw)
+    cleaned = _clean(normalized)
+    classified = _classification_title(normalized)
+    if _is_shell_title(classified) or _is_default_title(classified) or _is_default_title(cleaned):
+        return None
+    available = MAX_TITLE_CHARS - len(brand) - 2
+    cleaned = cleaned[:available].rstrip()
+    return f"{brand}: {cleaned}" if cleaned else None
+
+
+def _database_title(path: Path, query: str, values: tuple[str, ...]) -> str | None:
+    try:
+        details = path.lstat()
+        if stat.S_ISLNK(details.st_mode) or not stat.S_ISREG(details.st_mode):
+            return None
+        if hasattr(os, "getuid") and details.st_uid != os.getuid():
+            return None
+        uri = f"file:{quote(str(path))}?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=1)
+        try:
+            connection.execute("pragma query_only=on")
+            row = connection.execute(query, values).fetchone()
+        finally:
+            connection.close()
+    except (OSError, sqlite3.Error):
+        return None
+    if row is None or not isinstance(row[0], str):
+        return None
+    title = _clean(row[0])
+    return title or None
+
+
+def _session_database(brand: str | None) -> Path | None:
+    if brand == "Hermes":
+        return home_dir() / ".hermes" / "state.db"
+    if brand == "Devin":
+        data_home = os.environ.get("XDG_DATA_HOME")
+        base = Path(data_home) if data_home else home_dir() / ".local" / "share"
+        return base / "devin" / "cli" / "sessions.db"
+    return None
+
+
+def fallback_title(_path: str, pane: dict[str, Any]) -> str | None:
+    database = _session_database(_brand(pane))
+    session = pane.get("agent_session")
+    if database is None or not isinstance(session, dict) or session.get("kind") != "id":
+        return None
+    value = session.get("value")
+    if not isinstance(value, str) or not value:
+        return None
+    return _database_title(
+        database, "select title from sessions where id = ? limit 1", (value,)
+    )
+
+
+def sync_pane(
+    path: str,
+    pane: dict[str, Any],
+    managed: dict[str, str],
+    *,
+    refresh: bool = False,
+) -> None:
+    pane_id = str(pane.get("pane_id") or "")
+    if not pane_id:
+        return
+    title = desired_title(pane)
+    if title is None:
+        title = desired_title(
+            {**pane, "terminal_title_stripped": "", "terminal_title": ""},
+            fallback_title(path, pane),
+        )
+    if title is not None:
+        if managed.get(pane_id) == title and not refresh:
+            return
+        rpc(
+            path,
+            "pane.report_metadata",
+            {
+                "pane_id": pane_id,
+                "source": SOURCE,
+                "title": title,
+                "tokens": {"owner": SOURCE},
+                "ttl_ms": TTL_MS,
+            },
+        )
+        managed[pane_id] = title
+    elif pane_id in managed:
+        rpc(
+            path,
+            "pane.report_metadata",
+            {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {"owner": None}},
+        )
+        managed.pop(pane_id, None)
+
+
+def list_panes(path: str) -> list[dict[str, Any]]:
+    result = rpc(path, "pane.list", {})
+    panes = result.get("panes") if isinstance(result, dict) else None
+    if not isinstance(panes, list):
+        raise SyncError("pane.list returned no pane list")
+    return panes
+
+
+def reconcile(path: str, managed: dict[str, str]) -> None:
+    panes = list_panes(path)
+    seen: set[str] = set()
+    for pane in panes:
+        if not isinstance(pane, dict):
+            continue
+        pane_id = str(pane.get("pane_id") or "")
+        if pane_id:
+            seen.add(pane_id)
+        tokens = pane.get("tokens")
+        if pane_id and isinstance(tokens, dict) and tokens.get("owner") == SOURCE:
+            managed.setdefault(pane_id, "")
+        sync_pane(path, pane, managed, refresh=True)
+    for pane_id in set(managed) - seen:
+        managed.pop(pane_id, None)
+
+
+def pane_from_event(event: dict[str, Any]) -> dict[str, Any] | None:
+    if event.get("event") != "pane_updated":  # Subscribed as "pane.updated".
+        return None
+    data = event.get("data")
+    if not isinstance(data, dict):
+        return None
+    pane = data.get("pane")
+    return pane if isinstance(pane, dict) else None
+
+
+def subscribe(path: str) -> LineSocket:
+    connection = LineSocket(path)
+    request_id = f"title-subscribe-{time.monotonic_ns()}"
+    try:
+        connection.send(
+            {
+                "id": request_id,
+                "method": "events.subscribe",
+                "params": {"subscriptions": [{"type": "pane.updated"}]},
+            }
+        )
+        response = connection.read(5, required=True)
+        assert response is not None
+        if response.get("id") != request_id or response.get("error") is not None:
+            raise SyncError("Herdr rejected the pane update subscription")
+    except (OSError, SyncError):
+        connection.close()
+        raise
+    return connection
+
+
+def get_plugin_root(path: str) -> Path | None:
+    result = rpc(path, "plugin.list", {})
+    plugins = result.get("plugins") if isinstance(result, dict) else None
+    if not isinstance(plugins, list):
+        raise SyncError("plugin.list returned no plugin list")
+    for plugin in plugins:
+        if isinstance(plugin, dict) and plugin.get("plugin_id") == PLUGIN_ID:
+            if plugin.get("enabled") is False:
+                return None
+            root = plugin.get("plugin_root")
+            if plugin.get("enabled") is not True or not isinstance(root, str) or not os.path.isabs(root):
+                raise SyncError("plugin.list returned an invalid plugin entry")
+            return Path(root)
+    return None
+
+
+def clear_titles(path: str, managed: dict[str, str]) -> None:
+    # Recover ownership after exec or a crash without clearing other sources.
+    try:
+        for pane in list_panes(path):
+            if not isinstance(pane, dict):
+                continue
+            tokens = pane.get("tokens")
+            if isinstance(tokens, dict) and tokens.get("owner") == SOURCE and pane.get("pane_id"):
+                managed.setdefault(pane["pane_id"], "")
+    except (OSError, SyncError):
+        pass  # Known titles can still be cleared; TTL covers an unavailable server.
+    for pane_id in managed:
+        try:
+            rpc(
+                path,
+                "pane.report_metadata",
+                {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {"owner": None}},
+            )
+        except (OSError, SyncError):
+            continue
+
+
+def run(path: str, stopped: Path, script: Path, lock_fd: int) -> None:
+    managed: dict[str, str] = {}
+    terminating = False
+
+    def terminate(_signum: int, _frame: Any) -> None:
+        nonlocal terminating
+        terminating = True
+
+    signal.signal(signal.SIGTERM, terminate)
+    signal.signal(signal.SIGINT, terminate)
+
+    def should_stop() -> bool:
+        return terminating or stopped.exists()
+
+    stream: LineSocket | None = None
+    last_error = ""
+    try:
+        next_refresh = 0.0
+        while not should_stop():
+            try:
+                if time.monotonic() >= next_refresh:
+                    root = get_plugin_root(path)
+                    if root is None or should_stop():
+                        return
+                    new_script = (root / "title-sync.py").resolve()
+                    if new_script != script:
+                        if stream is not None:
+                            stream.close()
+                            stream = None
+                        # Keep the singleton held across exec, including the new script's startup.
+                        os.set_inheritable(lock_fd, True)
+                        try:
+                            os.execve(sys.executable, [sys.executable, "-B", str(new_script), "_worker", str(lock_fd)],
+                                      {**os.environ, "HERDR_PLUGIN_ROOT": str(root)})
+                        finally:
+                            os.set_inheritable(lock_fd, False)
+                    if stream is None:
+                        stream = subscribe(path)
+                    reconcile(path, managed)
+                    next_refresh = time.monotonic() + REFRESH_SECONDS
+                    last_error = ""
+                event = stream.read(min(0.25, next_refresh - time.monotonic()))
+                if event is not None and not should_stop():
+                    pane = pane_from_event(event)
+                    if pane is not None:
+                        sync_pane(path, pane, managed)
+            except (OSError, SyncError) as exc:
+                if stream is not None:
+                    stream.close()
+                    stream = None
+                message = str(exc)
+                if message != last_error:
+                    print(f"herdr-title-sync: {message}", file=sys.stderr, flush=True)
+                    last_error = message
+                if not os.path.lexists(path):
+                    return  # The server is gone; its next startup launches a new worker.
+                for _ in range(8):
+                    if should_stop():
+                        break
+                    time.sleep(0.25)
+                next_refresh = 0.0
+    finally:
+        if stream is not None:
+            stream.close()
+        clear_titles(path, managed)
+
+
+def session_state_dir(socket_path: str) -> Path:
+    """Private state for one Herdr session; Herdr shares the plugin directory."""
+    base = Path(os.environ.get("HERDR_PLUGIN_STATE_DIR", ""))
+    if not base.is_absolute():
+        raise SyncError("HERDR_PLUGIN_STATE_DIR must be an absolute path")
+    if not os.path.isabs(socket_path):
+        raise SyncError("HERDR_SOCKET_PATH must be an absolute path")
+    state = base / hashlib.sha256(os.fsencode(socket_path)).hexdigest()[:16]
+    for directory in (base, state):
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise SyncError("Herdr plugin state must be a user-owned directory")
+        directory.chmod(0o700)
+    return state
+
+
+def open_state_file(path: Path, flags: int) -> int:
+    return os.open(path, flags | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+
+
+def main() -> int:
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action not in {"start", "watchdog", "stop", "status", "_worker"}:
+        print("usage: title-sync.py {start|stop|status}", file=sys.stderr)
+        return 2
+    try:
+        path = os.environ.get("HERDR_SOCKET_PATH", "")
+        state = session_state_dir(path)
+        stopped = state / "stopped"
+        pid = state / "worker.pid"
+        if action == "stop":
+            os.close(open_state_file(stopped, os.O_WRONLY))
+            return 0
+        if action == "_worker":
+            lock_fd = int(sys.argv[2])
+            os.set_inheritable(lock_fd, False)
+            try:
+                with os.fdopen(open_state_file(pid, os.O_WRONLY | os.O_TRUNC), "w") as file:
+                    file.write(f"{os.getpid()}\n")
+                run(path, stopped, Path(sys.argv[0]).resolve(), lock_fd)
+            finally:
+                pid.unlink(missing_ok=True)
+                os.close(lock_fd)
+            return 0
+
+        if action == "start":
+            stopped.unlink(missing_ok=True)
+        if action == "watchdog" and stopped.exists():
+            return 0
+        lock_fd = open_state_file(state / "worker.lock", os.O_RDWR)
+        try:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if action == "status":
+                    print("running")
+                return 0
+            if action == "status":
+                print("stopped")
+            elif not stopped.exists():
+                validate_socket(path)
+                script = Path(sys.argv[0]).resolve()
+                with os.fdopen(open_state_file(state / "worker.log", os.O_WRONLY | os.O_APPEND), "ab") as log:
+                    subprocess.Popen(
+                        [sys.executable, "-B", str(script), "_worker", str(lock_fd)],
+                        cwd=state, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                        start_new_session=True, close_fds=True, pass_fds=(lock_fd,),
+                    )
+        finally:
+            os.close(lock_fd)
+        return 0
+    except (OSError, SyncError) as exc:
+        print(f"herdr-title-sync: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
