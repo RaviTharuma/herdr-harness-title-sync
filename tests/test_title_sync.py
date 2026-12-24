@@ -144,6 +144,9 @@ class TitleTests(unittest.TestCase):
             ("omp", "OMP | π ⣠ Review", "OMP: Review"),
             ("omp", "⠋ omp: π: ⠋ Review", "OMP: Review"),
             ("claude", "Claude: ✳ Claude: ⠋ Review", "Claude: Review"),
+            ("omp", "OMP: Codex: rate limits", "OMP: Codex: rate limits"),
+            ("omp", "π > Claude - Codex bridge", "OMP: Claude - Codex bridge"),
+            ("codex", "Codex: Cursor - blinking bug", "Codex: Cursor - blinking bug"),
         ):
             with self.subTest(title=title):
                 pane = {"agent": agent, "terminal_title_stripped": title}

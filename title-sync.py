@@ -61,7 +61,7 @@ HARNESS_NAMES = (
 )
 # Dashes are a separator only before space, another separator or the end; "-1" and "--verbose" are title text.
 PREFIX_RE = re.compile(
-    rf"^{HARNESS_NAMES}\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
+    rf"^(?P<name>{HARNESS_NAMES})\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
 )
 LAUNCH_RE = re.compile(rf"^{HARNESS_NAMES}\s+--?[A-Za-z]", re.IGNORECASE)
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
@@ -193,18 +193,32 @@ def _normalize(text: str) -> str:
     return " ".join(text.split()).strip()
 
 
-def _clean(text: str) -> str:
+def _names_brand(name: str, brand: str) -> bool:
+    key = re.sub(r"[- ]+", "-", name.casefold())
+    return BRANDS.get(key) == brand or (key, brand) in {("π", "OMP"), ("π", "Pi"), ("oc", "OpenCode")}
+
+
+def _clean(text: str, brand: str | None = None) -> str:
     text = _normalize(text)
+    first = True
     while True:  # Harness names can stack, as in "omp: π ⠋ Review".
         previous = text
+
+        def peel(match: re.Match[str]) -> str:
+            # Past the first name only the pane's own harness is peeled, so "OMP: Codex: rate limits" keeps "Codex".
+            if first or brand is None or _names_brand(match["name"], brand):
+                return ""
+            return re.sub(r"\s*[\u2800-\u28ff]+", "", match[0]).rstrip() + " "  # The frame still animates.
+
         text = SPINNER_RE.sub("", text)
-        text = PREFIX_RE.sub("", text).strip()
+        text = PREFIX_RE.sub(peel, text).strip()
         decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
         if decoration:
             suffix = text[decoration.end() :]
             symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
-            text = symbols + PREFIX_RE.sub("", suffix)
+            text = symbols + PREFIX_RE.sub(peel, suffix)
         text = SPINNER_RE.sub("", text).strip()
+        first = False
         if text == previous:
             return text
 
@@ -268,7 +282,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     # A session database holds chat titles, never shell output, so "sort imports" there is a task.
     from_database = fallback is not None and not (pane.get("terminal_title_stripped") or pane.get("terminal_title"))
     normalized = _normalize(raw)
-    cleaned = _clean(normalized)
+    cleaned = _clean(normalized, brand)
     classified = _classification_titles(normalized)
     if any(map(_is_shell_title, filter(None, classified))) or not classified[-1] or any(
         map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified[-1], cleaned))
