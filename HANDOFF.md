@@ -2,11 +2,12 @@
 
 ## Current status
 
-Last updated: 2026-12-24. The code is complete and tested. Tag and release follow the merge of the initial pull request.
+Last updated: 2026-12-24. `v0.1.0` is published and runs on the whole fleet in place of the former title service. `v0.1.1` removes frozen spinner frames from titles.
 
 ```toon
-release[1]{version,stage}:
-  0.1.0,pre-release
+release[2]{version,stage}:
+  0.1.0,published
+  0.1.1,tag follows the merge of the spinner fix
 ```
 
 ## Done
@@ -15,7 +16,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Tag `v0.1.0`, publish the release and add the `herdr-plugin` topic as in [Launch](LAUNCH.md). Then replace the fleet's own title service with this plugin.
+After the merge, tag `v0.1.1`, publish the release and update the installed plugins. Nothing else is open.
 
 ## Open decisions
 
