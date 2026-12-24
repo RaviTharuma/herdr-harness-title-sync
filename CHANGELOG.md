@@ -7,7 +7,7 @@ Cleaner task titles: spinner noise behind a harness name is gone, a leading minu
 ```toon
 fixed[3]{area,change}:
   spinner noise,"the omp symbol and animation frames behind the harness name are removed, so `omp: π ⠋ Review` shows as `OMP: Review`"
-  leading minus,"`Hermes: -1 offset` keeps the minus; only the separator right after the harness name is stripped"
+  leading minus,"a minus touching the text is no longer a separator, so `Hermes: -1 offset` keeps the minus"
   commands,"`make` and `go` count as shell commands, so `make test` and `go test ./...` stay hidden; chat titles starting lowercase may be hidden too, while capitalized ones like `Make login faster` still show"
 ```
 
