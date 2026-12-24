@@ -2,12 +2,12 @@
 
 ## Current status
 
-Last updated: 2026-12-24. `v0.1.0` is published and runs on the whole fleet in place of the former title service. `v0.1.1` removes frozen spinner frames from titles.
+Last updated: 2026-12-24. `v0.1.1` is published and runs on the whole fleet in place of the former title service.
 
 ```toon
 release[2]{version,stage}:
   0.1.0,published
-  0.1.1,tag follows the merge of the spinner fix
+  0.1.1,published
 ```
 
 ## Done
@@ -16,7 +16,14 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-After the merge, tag `v0.1.1`, publish the release and update the installed plugins. Nothing else is open.
+Nothing is open. Known small gaps, fix them with the next change:
+
+```toon
+gaps[3]{input,result}:
+  "`Hermes: -1 offset`",the leading minus is dropped
+  "`omp: π ⠋ Review`",a frame behind two stacked harness names stays
+  "`make test`",an uncommon command can show as a title
+```
 
 ## Open decisions
 
