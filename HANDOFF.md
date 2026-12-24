@@ -18,15 +18,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Small non-blocking gaps from the review, fix them with the next change:
-
-```toon
-gaps[4]{input,result}:
-  "`✳ Claude --resume fails on macOS`",a bare harness name plus flag hides a sentence-shaped title
-  "`omp: ✳ codex: ✳ test login`",a ✳ behind a foreign harness name stays
-  "`--verbose` from a session database",flag-only titles are hidden from every source
-  "thousands of stacked prefixes",cleaning is quadratic; cap the raw title length first
-```
+Branch `fix-v014-title-gaps` closes the four review gaps for `v0.1.4`; PR, verdict and head SHA are recorded in Beads `aidev-a4s3`. After the merge, tag `v0.1.4`, publish the release, update DEV-001 and agent-001 and compare the running script's sha256 with the tag. The Macs belong to the macbook16 Claude session.
 
 ## Open decisions
 
@@ -34,6 +26,6 @@ None for documentation. See [Decisions](DECISIONS.md).
 
 ## Gotchas
 
-The pinned install needs the tag. `herdr plugin update` refetches the ref recorded at install. The fleet hosts were installed without `--ref`, so they follow `main`, and `herdr plugin list` can show a newer docs commit than the tag. An install with `--ref v0.1.3` stays on that tag until it is reinstalled with a new `--ref`. To check a host, take the script path from `pgrep -af 'title-sync.py _worker'` (macOS: `ps -axo args`) and compare its sha256 with `git show v0.1.3:title-sync.py | sha256sum` (macOS: `shasum -a 256`); older checkouts with other hashes sit next to it. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt. Past the first harness name only the pane's own names are peeled, so `OMP: Codex: rate limits` keeps `Codex`. `Hermes -1 offset` without a colon is not treated as a prefix.
+The pinned install needs the tag. `herdr plugin update` refetches the ref recorded at install. The fleet hosts were installed without `--ref`, so they follow `main`, and `herdr plugin list` can show a newer docs commit than the tag. An install with `--ref v0.1.3` stays on that tag until it is reinstalled with a new `--ref`. To check a host, take the script path from `pgrep -af 'title-sync.py _worker'` (macOS: `ps -axo args`) and compare its sha256 with `git show v0.1.3:title-sync.py | sha256sum` (macOS: `shasum -a 256`); older checkouts with other hashes sit next to it. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt. Past the first harness name only the pane's own names are peeled, so `OMP: Codex: rate limits` keeps `Codex`. `Hermes -1 offset` without a colon is not treated as a prefix. A lowercase harness binary followed by a flag, such as `claude --resume fails on macOS`, still reads as a typed command and is hidden; only the capitalised sentence shows. A launch flag takes at most one value, so `Codex --resume abc def` or `claude -p 'hi there'` can show.
 
 Also follow `~/.agents/HANDOFF.md` if present.

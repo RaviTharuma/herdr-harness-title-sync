@@ -28,6 +28,8 @@ TTL_MS = 60_000
 REFRESH_SECONDS = 20
 GIVE_UP_SECONDS = 30
 MAX_TITLE_CHARS = 80  # Herdr keeps only the first 80 characters of a reported title.
+# Only the start of a title matters; the bound keeps peeling thousands of stacked prefixes fast.
+MAX_SOURCE_CHARS = 512
 OWNER_TOKEN = "harness_title_sync"  # Tokens are pane-wide, so the key is namespaced.
 MAX_LINE_BYTES = 512 * 1024
 
@@ -63,7 +65,8 @@ HARNESS_NAMES = (
 PREFIX_RE = re.compile(
     rf"^(?P<name>{HARNESS_NAMES})\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
 )
-LAUNCH_RE = re.compile(rf"^{HARNESS_NAMES}\s+--?[A-Za-z]", re.IGNORECASE)
+# A harness name followed only by flags, each with at most one value; "Claude --resume fails on macOS" is prose.
+LAUNCH_RE = re.compile(rf"{HARNESS_NAMES}(?:\s+--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+[^\s-]\S*)?)+", re.IGNORECASE)
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
@@ -188,9 +191,10 @@ def _brand(pane: dict[str, Any]) -> str | None:
 
 
 def _normalize(text: str) -> str:
-    text = ANSI_RE.sub("", text)
+    # Escape stripping rescans after an unterminated sequence, so bound the raw text before any regex runs.
+    text = ANSI_RE.sub("", text[: 4 * MAX_SOURCE_CHARS])
     text = "".join(" " if unicodedata.category(char).startswith("C") else char for char in text)
-    return " ".join(text.split()).strip()
+    return " ".join(text.split())[:MAX_SOURCE_CHARS].strip()
 
 
 def _names_brand(name: str, brand: str) -> bool:
@@ -200,28 +204,25 @@ def _names_brand(name: str, brand: str) -> bool:
 
 def _clean(text: str, brand: str | None = None) -> str:
     text = _normalize(text)
+    kept = ""  # Foreign harness names are title text, as in "OMP: Codex: rate limits".
     first = True
     while True:  # Harness names can stack, as in "omp: π ⠋ Review".
         previous = text
-
-        def peel(match: re.Match[str]) -> str:
-            # Past the first name only the pane's own harness is peeled, so "OMP: Codex: rate limits" keeps "Codex".
-            nonlocal first
-            if first or brand is None or _names_brand(match["name"], brand):
-                first = False
-                return ""
-            return re.sub(r"\s*[\u2800-\u28ff]+", "", match[0]).rstrip() + " "  # The frame still animates.
-
-        text = SPINNER_RE.sub("", text)
-        text = PREFIX_RE.sub(peel, text).strip()
-        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
-        if decoration:
-            suffix = text[decoration.end() :]
-            symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
-            text = symbols + PREFIX_RE.sub(peel, suffix)
         text = SPINNER_RE.sub("", text).strip()
+        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+        symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration[0]) if decoration else ""
+        rest = text[decoration.end() :] if decoration else text
+        match = PREFIX_RE.match(rest)
+        if match:
+            # Past the first name only the pane's own harness is peeled; frames behind a kept name still go.
+            if not (first or brand is None or _names_brand(match["name"], brand)):
+                kept += symbols + re.sub(r"\s*[\u2800-\u28ff]+", "", match[0]).rstrip() + " "
+                symbols = ""
+            first = False
+            rest = rest[match.end() :]
+        text = (symbols + rest).strip()
         if text == previous:
-            return text
+            return (kept + text).strip()
 
 
 def _classification_titles(text: str) -> list[str]:
@@ -251,8 +252,6 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
-    if FLAGS_ONLY_RE.fullmatch(text):
-        return True  # Flags left over from a launch command, such as "--help".
     if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
     if re.match(r"[A-Z_][A-Z0-9_]*=", text):
@@ -291,8 +290,10 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
         return None
     # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
     bare = re.sub(r"^[^\wπ./~{\\]+", "", normalized)
-    if not from_database and (_is_installed_command(bare) or LAUNCH_RE.match(bare)):
+    if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
+    if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in classified):
+        return None  # Flags left over from a launch command, such as "Pi: --help".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
     return f"{brand}: {cleaned}" if cleaned else None

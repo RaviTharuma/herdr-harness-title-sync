@@ -192,6 +192,53 @@ class TitleTests(unittest.TestCase):
                 self.module.reconcile("/tmp/herdr.sock", {})
             self.assertIsNone(self.module.desired_title(pane))
 
+    def test_a_sentence_about_a_harness_flag_is_a_title(self) -> None:
+        for agent, title, expected in (
+            ("claude", "✳ Claude --resume fails on macOS", "Claude: Claude --resume fails on macOS"),
+            ("codex", "Codex -m flag is ignored by resume", "Codex: Codex -m flag is ignored by resume"),
+            ("hermes", "Hermes --resume loses the session title", "Hermes: Hermes --resume loses the session title"),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
+        # A real launch command still stays hidden, with any number of arguments.
+        for title in ("✳ claude --resume", "codex --model example -c x=1", "Hermes --resume abc123", "OMP --model x --thinking high"):
+            with self.subTest(title=title):
+                self.assertIsNone(self.module.desired_title({"agent": "claude", "terminal_title_stripped": title}))
+
+    def test_removes_any_frame_behind_a_foreign_harness_name(self) -> None:
+        for title, expected in (
+            ("omp: ✳ codex: ✳ test login", "OMP: codex: test login"),
+            ("omp: ✳ Codex: ⠋ ✳ rate limits", "OMP: Codex: rate limits"),
+            ("OMP: Codex: Claude: ⠋ Review", "OMP: Codex: Claude: Review"),
+            ("OMP: Codex: OMP: ⠋ Review", "OMP: Codex: Review"),  # The pane's own name is noise anywhere.
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(self.module.desired_title({"agent": "omp", "terminal_title_stripped": title}), expected)
+
+    def test_flag_shaped_database_titles_are_kept(self) -> None:
+        for title in ("--verbose", "-fix login", "--dry-run output differs"):
+            with self.subTest(title=title):
+                self.assertEqual(self.module.desired_title({"agent": "hermes"}, title), f"Hermes: {title}")
+        self.assertIsNone(self.module.desired_title({"agent": "hermes", "terminal_title_stripped": "--verbose"}))
+
+    def test_long_stacked_titles_are_cleaned_quickly(self) -> None:
+        import time
+        for key, title in (
+            ("terminal_title_stripped", "omp: " * 5000 + "Review"),
+            ("terminal_title_stripped", "π ⠋ " * 5000 + "Review"),
+            ("terminal_title_stripped", "x" * 200_000),
+            ("terminal_title", "\x1b]" * 20_000),  # Unterminated escapes rescan the rest of the string.
+            ("terminal_title", "\x1b]x" * 20_000),
+        ):
+            with self.subTest(key=key, length=len(title)):
+                started = time.perf_counter()
+                result = self.module.desired_title({"agent": "omp", key: title})
+                self.assertLess(time.perf_counter() - started, 1.0)
+                self.assertTrue(result is None or len(result) <= self.module.MAX_TITLE_CHARS)
+        started = time.perf_counter()
+        self.assertEqual(self.module.desired_title({"agent": "hermes"}, "Review " + "\x1b]" * 20_000)[:14], "Hermes: Review")
+        self.assertLess(time.perf_counter() - started, 1.0)
+
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
         self.assertEqual(self.module.desired_title(pane), "Hermes: 🚀 Launch review")
