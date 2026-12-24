@@ -333,6 +333,7 @@ class SyncTests(unittest.TestCase):
             "vim /etc/passwd", "git push origin main", "sudo rm -rf /tmp/x", "ssh example",
             "python3 -B x.py", "node /usr/bin/claude", "make -j8", "find . -name x",
             "claude --dangerously-skip-permissions", "codex -p work", "npm run dev",
+            "codex resume 0000-11 -m example-model -c x=1", "opencode run --model example Fix it",
             "✳ Claude Code", "Codex CLI", "OpenAI Codex",
         ):
             with self.subTest(title=title):
@@ -342,7 +343,7 @@ class SyncTests(unittest.TestCase):
         for title in (
             "Git push fails in CI", "make login faster", "find the slow query",
             "Fix the --verbose flag", "Python 3.14 migration", "Review a/b testing",
-            "go through open issues", "Claude Code hooks cleanup",
+            "go through open issues", "Claude Code hooks cleanup", "Codex resume loses -m flag",
         ):
             with self.subTest(title=title):
                 self.assertEqual(

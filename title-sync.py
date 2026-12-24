@@ -214,6 +214,8 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
+    if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]", text):
+        return True  # A harness launch command such as "codex resume ID -m MODEL".
     if text == "~" or ("/" in text and " " not in text):
         return True
     if lowered.endswith((" sh -lc", " bash -lc", " zsh -lc")):
