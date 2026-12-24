@@ -66,6 +66,8 @@ PREFIX_RE = re.compile(
     rf"^(?P<name>{HARNESS_NAMES})\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
 )
 # A harness name followed only by flags, each with at most one value; "Claude --resume fails on macOS" is prose.
+# OMP and Pi print their symbol right before the task, as in "π Review", with no separator.
+PI_SYMBOL_RE = re.compile(r"^π\s+")
 LAUNCH_RE = re.compile(rf"{HARNESS_NAMES}(?:\s+--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+[^\s-]\S*)?)+", re.IGNORECASE)
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
@@ -220,17 +222,22 @@ def _clean(text: str, brand: str | None = None) -> str:
                 symbols = ""
             first = False
             rest = rest[match.end() :]
+        elif brand is not None and _names_brand("π", brand) and PI_SYMBOL_RE.match(rest):
+            first = False
+            rest = PI_SYMBOL_RE.sub("", rest)
         text = (symbols + rest).strip()
         if text == previous:
             return (kept + text).strip()
 
 
-def _classification_titles(text: str) -> list[str]:
+def _classification_titles(text: str, brand: str | None = None) -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
     titles = [_normalize(text)]
     while True:
         undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
         peeled = PREFIX_RE.sub("", undecorated).strip()
+        if brand is not None and _names_brand("π", brand):
+            peeled = PI_SYMBOL_RE.sub("", peeled)
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
@@ -283,7 +290,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     from_database = fallback is not None and not (pane.get("terminal_title_stripped") or pane.get("terminal_title"))
     normalized = _normalize(raw)
     cleaned = _clean(normalized, brand)
-    classified = _classification_titles(normalized)
+    classified = _classification_titles(normalized, brand)
     if any(map(_is_shell_title, filter(None, classified))) or not classified[-1] or any(
         map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified[-1], cleaned))
     ):

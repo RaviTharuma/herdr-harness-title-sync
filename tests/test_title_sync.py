@@ -239,6 +239,22 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(self.module.desired_title({"agent": "hermes"}, "Review " + "\x1b]" * 20_000)[:14], "Hermes: Review")
         self.assertLess(time.perf_counter() - started, 1.0)
 
+    def test_the_pi_symbol_needs_no_separator_in_its_own_panes(self) -> None:
+        for agent, title, expected in (
+            ("omp", "omp: π Review", "OMP: Review"),
+            ("omp", "omp: π ⠋ --dry-run fails", "OMP: --dry-run fails"),
+            ("omp", "π Review the rollout", "OMP: Review the rollout"),
+            ("pi", "Pi: π Plan the migration", "Pi: Plan the migration"),
+            ("hermes", "Hermes: π-calculus notes", "Hermes: π-calculus notes"),
+            ("claude", "Claude: π is 3.14", "Claude: π is 3.14"),
+            ("claude", "π is 3.14", "Claude: π is 3.14"),
+            ("codex", "codex: π approximation bug", "Codex: π approximation bug"),
+        ):
+            with self.subTest(agent=agent, title=title):
+                self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
+        # Behind the symbol a command is still a command.
+        self.assertIsNone(self.module.desired_title({"agent": "omp", "terminal_title_stripped": "omp: π git status"}))
+
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
         self.assertEqual(self.module.desired_title(pane), "Hermes: 🚀 Launch review")
