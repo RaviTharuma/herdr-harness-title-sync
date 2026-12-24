@@ -191,7 +191,8 @@ def _brand(pane: dict[str, Any]) -> str | None:
 
 
 def _normalize(text: str) -> str:
-    text = ANSI_RE.sub("", text)
+    # Escape stripping rescans after an unterminated sequence, so bound the raw text before any regex runs.
+    text = ANSI_RE.sub("", text[: 4 * MAX_SOURCE_CHARS])
     text = "".join(" " if unicodedata.category(char).startswith("C") else char for char in text)
     return " ".join(text.split())[:MAX_SOURCE_CHARS].strip()
 
