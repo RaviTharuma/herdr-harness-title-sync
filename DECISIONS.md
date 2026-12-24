@@ -1,0 +1,17 @@
+# Title sync decisions
+
+These choices apply to the initial plugin release. See [Architecture](ARCHITECTURE.md) for lifecycle details.
+
+```toon
+accepted[8]{date,choice,reason}:
+  2026-12-21,native Herdr startup,avoid separate service configuration
+  2026-12-21,detected agent identity,manual labels can be misleading
+  2026-12-21,expiring metadata,limit stale titles after daemon failure
+  2026-12-21,MIT source release,permit reuse with attribution
+  2026-12-24,one worker per session socket,a second session must not take titles away from the first
+  2026-12-24,detached worker that ends with its socket,Herdr has no supervised plugin daemon and herdr-bar uses the same pattern
+  2026-12-24,end-to-end test against real Herdr,synthetic events had hidden a wrong event name
+  2026-12-24,start during a stop resumes the old worker,otherwise a quick stop and start left no worker running
+```
+
+Also follow `~/.agents/DECISIONS.md` if present.
