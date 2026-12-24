@@ -145,6 +145,10 @@ class TitleTests(unittest.TestCase):
             ("omp", "⠋ omp: π: ⠋ Review", "OMP: Review"),
             ("claude", "Claude: ✳ Claude: ⠋ Review", "Claude: Review"),
             ("omp", "OMP: Codex: rate limits", "OMP: Codex: rate limits"),
+            ("omp", "OMP: Codex: ⠋ rate limits", "OMP: Codex: rate limits"),
+            ("claude", "Claude: ✳ Codex: rate limits", "Claude: Codex: rate limits"),
+            ("omp", "π > Codex --model flag ignored", "OMP: Codex --model flag ignored"),
+            ("hermes", "Hermes: Claude --resume fails", "Hermes: Claude --resume fails"),
             ("omp", "π > Claude - Codex bridge", "OMP: Claude - Codex bridge"),
             ("codex", "Codex: Cursor - blinking bug", "Codex: Cursor - blinking bug"),
         ):
@@ -172,9 +176,21 @@ class TitleTests(unittest.TestCase):
                     with self.subTest(title=title):
                         self.assertEqual(self.module.desired_title({"agent": "omp", "terminal_title": title}), expected)
                 # Session databases hold chat titles, so a short lowercase one is kept there.
-                for title in ("sort imports", "find bugs"):
+                for title in ("sort imports", "find bugs", "Claude --resume fails"):
                     with self.subTest(fallback=title):
                         self.assertEqual(self.module.desired_title({"agent": "hermes"}, title), f"Hermes: {title}")
+
+    def test_a_program_installed_later_counts_after_the_next_refresh(self) -> None:
+        pane = {"agent": "codex", "terminal_title": "newtool run"}
+        with tempfile.TemporaryDirectory() as bin_dir, mock.patch.dict(os.environ, {"PATH": bin_dir}):
+            self.module._is_installed.cache_clear()
+            self.assertEqual(self.module.desired_title(pane), "Codex: newtool run")
+            tool = Path(bin_dir) / "newtool"
+            tool.write_text("#!/bin/sh\n")
+            tool.chmod(0o755)
+            with mock.patch.object(self.module, "rpc", return_value={"panes": []}):
+                self.module.reconcile("/tmp/herdr.sock", {})
+            self.assertIsNone(self.module.desired_title(pane))
 
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}

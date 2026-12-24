@@ -206,7 +206,9 @@ def _clean(text: str, brand: str | None = None) -> str:
 
         def peel(match: re.Match[str]) -> str:
             # Past the first name only the pane's own harness is peeled, so "OMP: Codex: rate limits" keeps "Codex".
+            nonlocal first
             if first or brand is None or _names_brand(match["name"], brand):
+                first = False
                 return ""
             return re.sub(r"\s*[\u2800-\u28ff]+", "", match[0]).rstrip() + " "  # The frame still animates.
 
@@ -218,7 +220,6 @@ def _clean(text: str, brand: str | None = None) -> str:
             symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
             text = symbols + PREFIX_RE.sub(peel, suffix)
         text = SPINNER_RE.sub("", text).strip()
-        first = False
         if text == previous:
             return text
 
@@ -250,8 +251,8 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
-    if LAUNCH_RE.match(text) or FLAGS_ONLY_RE.fullmatch(text):
-        return True  # A launch command or its leftover flags, such as "Hermes --resume" or "--help".
+    if FLAGS_ONLY_RE.fullmatch(text):
+        return True  # Flags left over from a launch command, such as "--help".
     if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
     if re.match(r"[A-Z_][A-Z0-9_]*=", text):
@@ -289,8 +290,9 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     ):
         return None
     # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
-    if not from_database and _is_installed_command(re.sub(r"^[^\wπ./~{\\]+", "", normalized)):
-        return None
+    bare = re.sub(r"^[^\wπ./~{\\]+", "", normalized)
+    if not from_database and (_is_installed_command(bare) or LAUNCH_RE.match(bare)):
+        return None  # Such as "make test" or "Hermes --resume".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
     return f"{brand}: {cleaned}" if cleaned else None
