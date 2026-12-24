@@ -139,7 +139,7 @@ class LifecycleTests(unittest.TestCase):
         self.wait_for(lambda: self.herdr.titles.get(("w1:p1", SOURCE)) == (title, 60_000))
 
     def wait_for_exit(self):
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 6
         while (self.state / "worker.pid").exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertFalse((self.state / "worker.pid").exists(), "worker did not exit")
@@ -152,7 +152,7 @@ class LifecycleTests(unittest.TestCase):
         entry.write_text(
             "import os, sys\nimport bridge\n"
             + ("print(f'handoff pid={os.getpid()}', file=sys.stderr, flush=True)\n" if handoff else "")
-            + "bridge.REFRESH_SECONDS = 0.1\nraise SystemExit(bridge.main())\n",
+            + "bridge.REFRESH_SECONDS = 0.1\nbridge.GIVE_UP_SECONDS = 0.5\nraise SystemExit(bridge.main())\n",
             encoding="utf-8",
         )
         return entry
@@ -281,6 +281,20 @@ class LifecycleTests(unittest.TestCase):
         with self.herdr.changed:
             self.herdr.subscriber.shutdown(2)
         self.wait_for_exit()
+        self.assertEqual(self.action("status"), "stopped")
+
+    def test_killed_server_with_a_leftover_socket_ends_the_worker(self):
+        script = self.accelerated_script("killed")
+        self.herdr.plugins = [self.plugin(script.parent)]
+        self.action("start", script)
+        self.wait_for_title("Codex: Initial task")
+        self.wait_for(lambda: self.herdr.subscriber is not None)
+        self.herdr.shutdown()
+        self.herdr.socket.close()
+        with self.herdr.changed:
+            self.herdr.subscriber.shutdown(2)
+        self.wait_for_exit()
+        self.assertTrue(os.path.lexists(self.herdr.server_address))
         self.assertEqual(self.action("status"), "stopped")
 
     def test_refresh_execs_replacement_with_same_pid_and_lock(self):

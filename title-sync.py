@@ -24,6 +24,7 @@ PLUGIN_ID = "ravitharuma.harness-title-sync"
 SOURCE = f"plugin:{PLUGIN_ID}"
 TTL_MS = 60_000
 REFRESH_SECONDS = 20
+GIVE_UP_SECONDS = 30
 MAX_TITLE_CHARS = 160
 MAX_LINE_BYTES = 512 * 1024
 
@@ -429,6 +430,7 @@ def serve(path: str, script: Path, lock_fd: int, should_stop: Callable[[], bool]
     managed: dict[str, str] = {}
     stream: LineSocket | None = None
     last_error = ""
+    failing_since: float | None = None
     try:
         next_refresh = 0.0
         while not should_stop():
@@ -456,6 +458,7 @@ def serve(path: str, script: Path, lock_fd: int, should_stop: Callable[[], bool]
                     reconcile(path, managed)
                     next_refresh = time.monotonic() + REFRESH_SECONDS
                     last_error = ""
+                    failing_since = None
                 event = stream.read(min(0.25, next_refresh - time.monotonic()))
                 if event is not None and not should_stop():
                     pane = pane_from_event(event)
@@ -469,7 +472,8 @@ def serve(path: str, script: Path, lock_fd: int, should_stop: Callable[[], bool]
                 if message != last_error:
                     print(f"herdr-title-sync: {message}", file=sys.stderr, flush=True)
                     last_error = message
-                if not os.path.lexists(path):
+                failing_since = failing_since or time.monotonic()
+                if not os.path.lexists(path) or time.monotonic() - failing_since > GIVE_UP_SECONDS:
                     return False  # The server is gone; its next startup launches a new worker.
                 for _ in range(8):
                     if should_stop():
