@@ -66,9 +66,9 @@ PREFIX_RE = re.compile(
     rf"^(?P<name>{HARNESS_NAMES})\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
 )
 # A harness name followed only by flags, each with at most one value; "Claude --resume fails on macOS" is prose.
+LAUNCH_RE = re.compile(rf"{HARNESS_NAMES}(?:\s+--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+[^\s-]\S*)?)+", re.IGNORECASE)
 # OMP and Pi print their symbol right before the task, as in "π Review", with no separator.
 PI_SYMBOL_RE = re.compile(r"^π\s+")
-LAUNCH_RE = re.compile(rf"{HARNESS_NAMES}(?:\s+--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+[^\s-]\S*)?)+", re.IGNORECASE)
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
@@ -222,7 +222,7 @@ def _clean(text: str, brand: str | None = None) -> str:
                 symbols = ""
             first = False
             rest = rest[match.end() :]
-        elif brand is not None and _names_brand("π", brand) and PI_SYMBOL_RE.match(rest):
+        elif not kept and brand is not None and _names_brand("π", brand) and PI_SYMBOL_RE.match(rest):
             first = False
             rest = PI_SYMBOL_RE.sub("", rest)
         text = (symbols + rest).strip()

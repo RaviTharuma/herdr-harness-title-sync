@@ -244,6 +244,9 @@ class TitleTests(unittest.TestCase):
             ("omp", "omp: π Review", "OMP: Review"),
             ("omp", "omp: π ⠋ --dry-run fails", "OMP: --dry-run fails"),
             ("omp", "π Review the rollout", "OMP: Review the rollout"),
+            ("omp", "π π Review", "OMP: Review"),
+            ("omp", "π-calculus notes", "OMP: π-calculus notes"),
+            ("omp", "omp: Codex: π approximation bug", "OMP: Codex: π approximation bug"),  # Behind a kept name π is text.
             ("pi", "Pi: π Plan the migration", "Pi: Plan the migration"),
             ("hermes", "Hermes: π-calculus notes", "Hermes: π-calculus notes"),
             ("claude", "Claude: π is 3.14", "Claude: π is 3.14"),
@@ -253,7 +256,9 @@ class TitleTests(unittest.TestCase):
             with self.subTest(agent=agent, title=title):
                 self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
         # Behind the symbol a command is still a command.
-        self.assertIsNone(self.module.desired_title({"agent": "omp", "terminal_title_stripped": "omp: π git status"}))
+        for agent, title in (("omp", "omp: π git status"), ("omp", "π git status"), ("pi", "π git status"), ("omp", "omp: Codex: π git status")):
+            with self.subTest(agent=agent, title=title):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
 
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
