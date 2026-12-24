@@ -336,7 +336,9 @@ class SyncTests(unittest.TestCase):
             "codex resume 0000-11 -m example-model -c x=1", "opencode run --model example Fix it",
             "✳ Claude Code", "Codex CLI", "OpenAI Codex",
             "user@example ~/projects/x", "example: ~/projects/x", "example: /srv/x", "user@example",
-            "[user@example projects]$", "[example] codex ~/p/x", "[example] vim /srv/x", "[example] /srv/x", "[example] /", "codex ~",
+            "[user@example projects]$", "[example] codex ~/p/x", "[example] vim /srv/x", "[example] /srv/x", "[example] /",
+            "[example] /srv/my dir", "[example] ~/my dir", "[example] vim ~/my dir", "~/my dir", "/srv/my dir",
+            "codex ~/my dir", "vim /srv/my dir", "user@example: ~/my dir", "example: /srv/my dir", "codex ~",
             "codex resume 0000-11", "ENV=1 codex",
         ):
             with self.subTest(title=title):

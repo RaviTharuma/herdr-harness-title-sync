@@ -61,7 +61,7 @@ SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
-    r"^\[?[\w.-]+@[\w.-]+(?:[\s:\]]|$)|^[a-z0-9.-]+:\s*(?:~|/(?!/))|(?:^|\s)~(?:/\S*)?$|^\[[^\]\s]+\] (?:\S+ )?/\S*$"
+    r"^\[?[\w.-]+@[\w.-]+(?:[\s:\]]|$)|^[a-z0-9.-]+:\s*(?:~|/(?!/))|(?:^|\s)~(?:/\S*)?$|^\[[^\]\s]+\] (?:\S+ )?[~/]"
 )
 PATH_PREFIX_RE = re.compile(
     r"^(?:file://|[A-Za-z]:[\\/]|\\\\|/|~/|\./|\.\./|\{)", re.IGNORECASE
