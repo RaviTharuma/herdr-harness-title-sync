@@ -2,24 +2,31 @@
 
 ## Current status
 
-Last updated: 2026-12-24, Claude on DEV-001. `v0.1.4` is released from PR #12 (merge `b401f103d952abc861cf245a81e6ee8f07ee4cbd`, reviewed head `656bff55e6ec884ab3801bbf6e080c9dbe7a90e4`, Claude Opus ACCEPT on that head, CI green) and runs on DEV-001 and agent-001; the running `title-sync.py` matches the tag (sha256 prefix `45d15d954842cfdf`). macbook13 and macbook16 still run `v0.1.3`. Branch `fix-pi-symbol` adds the OMP and Pi π fix for `v0.1.5`; PR, verdict and head SHA are recorded in Beads `aidev-a4s3`. Holds: none.
+Last updated: 2026-12-24, Claude on DEV-001. `v0.1.5` is released from PR #13 (merge `46fc1d820311aa4316286c180458e4bc44a94f9f`, reviewed head `20d803a7ac71035a96bc741a297d9227ce6b1a0a`, Claude Opus ACCEPT on that head, CI green). It runs on DEV-001 and agent-001; on each the running `title-sync.py` has the tag's sha256 (prefix `a035e0161966b71e`), with one worker. macbook13 and macbook16 still run `v0.1.3`. Beads `aidev-a4s3`. Holds: none.
 
 ```toon
-release[5]{version,stage}:
+release[6]{version,stage}:
   0.1.0,published
   0.1.1,published
   0.1.2,published
   0.1.3,published; still on macbook13 and macbook16
-  0.1.4,published; installed on DEV-001 and agent-001
+  0.1.4,published
+  0.1.5,published; installed on DEV-001 and agent-001
 ```
 
 ## Done
 
-The native manifest, per-session worker, synthetic socket tests, end-to-end test against real Herdr, Linux/macOS CI, and MIT license are in place. `v0.1.3` keeps a glued minus, peels stacked harness names and frames, and hides bare installed-program titles. `v0.1.4` shows sentences about harness flags, drops frames behind kept foreign names, keeps flag-only database titles and reads at most 2048 raw characters.
+The native manifest, per-session worker, synthetic socket tests, end-to-end test against real Herdr, Linux/macOS CI, and MIT license are in place. `v0.1.3` keeps a glued minus, peels stacked harness names and frames, and hides bare installed-program titles. `v0.1.4` shows sentences about harness flags, drops frames behind kept foreign names, keeps flag-only database titles and reads at most 2048 raw characters. `v0.1.5` peels the π symbol without a separator in OMP and Pi panes.
 
 ## Next steps
 
-After the `fix-pi-symbol` merge, tag `v0.1.5`, publish the release, update DEV-001 and agent-001 and compare the running script's sha256 with the tag. The Macs belong to the macbook16 Claude session; they need the update to the latest tag when their load ratio is below 1.2.
+The macbook16 Claude session updates macbook13 and macbook16 to `v0.1.5` when their load ratio is below 1.2, and compares the running script's sha256 with the tag. Small non-blocking gaps from the reviews, fix them with the next change:
+
+```toon
+gaps[2]{input,result}:
+  "`omp: π ✳ --help`",flags right behind ✳ or an emoji still show because the decoration strip eats the dashes
+  "`π is 3.14` in an OMP or Pi pane",a real title that starts with π and a space loses the symbol
+```
 
 ## Open decisions
 
