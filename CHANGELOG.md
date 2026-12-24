@@ -6,9 +6,9 @@ Three title gaps are closed at their cause, not by matching the exact inputs.
 
 ```toon
 fixed[3]{area,change}:
-  leading minus,"a minus glued to a word stays, so `Hermes: -1 offset` keeps `-1`; a separator dash and leftover launch flags such as `Hermes --resume` still go"
+  leading minus,"a dash is a separator only before a space, another separator or the end, so `Hermes: -1 offset` and `-.5` keep their minus; a title that is only a launch command or flags, such as `Hermes --resume`, is hidden"
   stacked names,"harness names, symbols and spinner frames are peeled until none is left, so `omp: π ⠋ Review` shows as `OMP: Review`"
-  commands,"a lowercase title of one installed program and at most one argument, such as `make test`, counts as a command; longer or capitalized titles still show"
+  commands,"a bare lowercase terminal title of one installed program and at most one argument, such as `make test`, counts as a command; titles behind a harness name, from a session database, longer or capitalized still show"
 ```
 
 ## 0.1.2

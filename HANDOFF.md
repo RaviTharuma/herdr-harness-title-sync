@@ -24,7 +24,7 @@ After the merge, tag `v0.1.3`, publish the release and run `herdr plugin update 
 fixed[3]{input,result}:
   "`Hermes: -1 offset`",the minus is kept because only a dash not glued to a word is a separator
   "`omp: π ⠋ Review`",prefixes and frames are peeled until none is left
-  "`make test`",a lowercase installed program with at most one argument is hidden
+  "`make test`",a bare lowercase terminal title naming an installed program with at most one argument is hidden
 ```
 
 ## Open decisions
@@ -33,6 +33,6 @@ None for documentation. See [Decisions](DECISIONS.md).
 
 ## Gotchas
 
-The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH`, so a program Herdr cannot see is not recognised, and a two-word lowercase title that starts with an installed program, such as `install deps`, is hidden.
+The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt.
 
 Also follow `~/.agents/HANDOFF.md` if present.

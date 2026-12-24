@@ -121,13 +121,20 @@ class TitleTests(unittest.TestCase):
             ("Hermes -> Review", "Hermes: Review"),
             ("Hermes->Review", "Hermes: Review"),
             ("Hermes: --verbose flag is ignored", "Hermes: --verbose flag is ignored"),
+            ("Hermes: --verbose fails", "Hermes: --verbose fails"),
+            ("Hermes: -O2 regression", "Hermes: -O2 regression"),
+            ("Hermes: -.5 offset", "Hermes: -.5 offset"),
+            ("Hermes: -$5 refund", "Hermes: -$5 refund"),
+            ("Hermes -- Fix", "Hermes: Fix"),
         ):
             with self.subTest(title=title):
                 pane = {"agent": "hermes", "terminal_title_stripped": title}
                 self.assertEqual(self.module.desired_title(pane), expected)
 
     def test_flags_left_by_a_launch_command_are_not_titles(self) -> None:
-        for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x")):
+        for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x"),
+            ("omp", "oh my pi --resume"), ("omp", "Oh My Pi --resume abc"), ("codex", "--model=x -v"),
+        ):
             with self.subTest(title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
 
@@ -144,19 +151,27 @@ class TitleTests(unittest.TestCase):
 
     def test_rejects_any_installed_command_with_at_most_one_argument(self) -> None:
         with tempfile.TemporaryDirectory() as bin_dir:
-            for name in ("make", "just", "pytest", "lazygit"):
+            for name in ("make", "just", "pytest", "lazygit", "sort", "find"):
                 tool = Path(bin_dir) / name
                 tool.write_text("#!/bin/sh\n")
                 tool.chmod(0o755)
             with mock.patch.dict(os.environ, {"PATH": bin_dir}):
-                for title in ("make test", "just lint", "pytest tests/unit", "lazygit", "Codex: make test", "⠋ just lint"):
+                for title in ("make test", "just lint", "pytest tests/unit", "lazygit", "⠋ just lint", "✳ make"):
                     with self.subTest(title=title):
                         self.assertIsNone(self.module.desired_title({"agent": "codex", "terminal_title": title}))
-                for title in ("make login faster", "fix tests", "Make test", "review"):
+                for title in ("make login faster", "just lint the docs", "fix tests", "Make test", "review"):
                     with self.subTest(title=title):
                         self.assertEqual(
                             self.module.desired_title({"agent": "codex", "terminal_title": title}), f"Codex: {title}"
                         )
+                # Behind a harness name the harness wrote the title, for example a typed prompt.
+                for title, expected in (("π > sort imports", "OMP: sort imports"), ("omp: π ⠋ find bugs", "OMP: find bugs")):
+                    with self.subTest(title=title):
+                        self.assertEqual(self.module.desired_title({"agent": "omp", "terminal_title": title}), expected)
+                # Session databases hold chat titles, so a short lowercase one is kept there.
+                for title in ("sort imports", "find bugs"):
+                    with self.subTest(fallback=title):
+                        self.assertEqual(self.module.desired_title({"agent": "hermes"}, title), f"Hermes: {title}")
 
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}

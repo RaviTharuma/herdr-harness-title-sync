@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -53,13 +54,17 @@ BRANDS = {
     "prime": "Prime",
 }
 
-PREFIX_RE = re.compile(
-    r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
+HARNESS_NAMES = (
+    r"(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    # A minus glued to a word, as in "-1" or "--verbose", belongs to the title.
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:(?:[:|>–—\u2800-\u28ff]|-(?!-*\w))\s*)+",
-    re.IGNORECASE,
+    r"openclaw|opencode|oc|pi|prime|π)"
 )
+# Dashes are a separator only before space, another separator or the end; "-1" and "--verbose" are title text.
+PREFIX_RE = re.compile(
+    rf"^{HARNESS_NAMES}\s*(?:(?:[:|>–—\u2800-\u28ff]|-+(?=[\s:|>–—\u2800-\u28ff]|$))\s*)+", re.IGNORECASE
+)
+LAUNCH_RE = re.compile(rf"^{HARNESS_NAMES}\s+--?[A-Za-z]", re.IGNORECASE)
+FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
@@ -216,6 +221,11 @@ def _classification_titles(text: str) -> list[str]:
         titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
 
 
+@functools.lru_cache(maxsize=512)
+def _is_installed(program: str) -> bool:
+    return shutil.which(program) is not None
+
+
 def _is_default_title(text: str) -> bool:
     return re.sub(r"[-_ ]+", "-", text.casefold()) in DEFAULT_TITLE_KEYS
 
@@ -226,11 +236,7 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
-    # Any installed program with at most one argument, such as "make test"; longer titles are usually prose.
-    program = re.fullmatch(r"([a-z][a-z0-9_.+-]*)(?: \S+)?", text)
-    if program and shutil.which(program[1]):
-        return True
-    if re.fullmatch(r"(?:\S+ )?--?[A-Za-z]\S*(?: \S+)?", text) and (text[0] == "-" or text.split()[0].casefold() in BRANDS):
+    if LAUNCH_RE.match(text) or FLAGS_ONLY_RE.fullmatch(text):
         return True  # A launch command or its leftover flags, such as "Hermes --resume" or "--help".
     if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
@@ -243,6 +249,12 @@ def _is_shell_title(text: str) -> bool:
     return lowered in COMMANDS
 
 
+def _is_installed_command(text: str) -> bool:
+    """An installed program with at most one argument, such as "make test"; longer titles are usually prose."""
+    program = re.fullmatch(r"([a-z][a-z0-9_.+-]*)(?: \S+)?", text)
+    return bool(program and _is_installed(program[1]))
+
+
 def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | None:
     brand = _brand(pane)
     if brand is None:
@@ -253,12 +265,17 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
         or fallback
         or ""
     )
+    # A session database holds chat titles, never shell output, so "sort imports" there is a task.
+    from_database = fallback is not None and not (pane.get("terminal_title_stripped") or pane.get("terminal_title"))
     normalized = _normalize(raw)
     cleaned = _clean(normalized)
     classified = _classification_titles(normalized)
     if any(map(_is_shell_title, filter(None, classified))) or not classified[-1] or any(
         map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified[-1], cleaned))
     ):
+        return None
+    # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
+    if not from_database and _is_installed_command(re.sub(r"^[^\wπ./~{\\]+", "", normalized)):
         return None
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
