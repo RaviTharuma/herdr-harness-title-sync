@@ -89,6 +89,29 @@ class TitleTests(unittest.TestCase):
         }
         self.assertEqual(titles, {"OMP: Review the rollout"})
 
+    def test_spinner_frames_do_not_weaken_the_filter(self) -> None:
+        for agent, title in (
+            ("omp", "⠋ omp ⠋ --resume"),
+            ("codex", "⠋ codex ⠋ --help"),
+            ("claude", "✳ claude ⠋ --dangerously-skip-permissions"),
+            ("pi", "⠋ pi⠋A/B"),
+            ("omp", "π ⠋ /tmp/project"),
+            ("omp", "π ⠋ git status"),
+            ("omp", "π ⠋ Oh My Pi"),
+        ):
+            with self.subTest(title=title):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
+
+    def test_removes_spinner_frame_next_to_symbol_or_separator(self) -> None:
+        for title, expected in (
+            ("🚀 ⠋ Review", "OMP: 🚀 Review"),
+            ("π ⠋: Review", "OMP: Review"),
+            ("π: ⠋ > Review", "OMP: Review"),
+        ):
+            with self.subTest(title=title):
+                pane = {"agent": "omp", "terminal_title_stripped": title}
+                self.assertEqual(self.module.desired_title(pane), expected)
+
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
         self.assertEqual(self.module.desired_title(pane), "Hermes: 🚀 Launch review")

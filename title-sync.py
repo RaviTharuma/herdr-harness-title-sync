@@ -54,7 +54,7 @@ BRANDS = {
 PREFIX_RE = re.compile(
     r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—]+|[\u2800-\u28ff]+)\s*",
+    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—\u2800-\u28ff]\s*)+",
     re.IGNORECASE,
 )
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
@@ -192,20 +192,21 @@ def _clean(text: str) -> str:
     decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
     if decoration:
         suffix = text[decoration.end() :]
-        text = text[: decoration.end()] + PREFIX_RE.sub("", suffix)
+        symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
+        text = symbols + PREFIX_RE.sub("", suffix)
     return SPINNER_RE.sub("", text).strip()
 
 
-def _classification_title(text: str) -> str:
-    candidate = _normalize(text)
+def _classification_titles(text: str) -> list[str]:
+    """Every form of the title while decoration and harness prefixes are peeled off."""
+    titles = [_normalize(text)]
     while True:
-        classified = re.sub(
-            r"^[^\wπ./~{\\]+", "", candidate, flags=re.UNICODE
-        )
-        classified = PREFIX_RE.sub("", classified).strip()
-        if classified == candidate:
-            return classified
-        candidate = classified
+        undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
+        peeled = PREFIX_RE.sub("", undecorated).strip()
+        if peeled == titles[-1]:
+            return titles
+        # A launch command is only recognizable while its harness name is still there.
+        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
 
 
 def _is_default_title(text: str) -> bool:
@@ -241,9 +242,9 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     )
     normalized = _normalize(raw)
     cleaned = _clean(normalized)
-    classified = _classification_title(normalized)
-    if _is_shell_title(normalized) or _is_shell_title(classified) or any(
-        map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified, cleaned))
+    classified = _classification_titles(normalized)
+    if any(map(_is_shell_title, filter(None, classified))) or not classified[-1] or any(
+        map(_is_default_title, (re.sub(r"^\W+", "", normalized), classified[-1], cleaned))
     ):
         return None
     available = MAX_TITLE_CHARS - len(brand) - 2
