@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -55,7 +56,8 @@ BRANDS = {
 PREFIX_RE = re.compile(
     r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—\u2800-\u28ff]\s*)+",
+    # A minus glued to a word, as in "-1" or "--verbose", belongs to the title.
+    r"openclaw|opencode|oc|pi|prime|π)\s*(?:(?:[:|>–—\u2800-\u28ff]|-(?!-*\w))\s*)+",
     re.IGNORECASE,
 )
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
@@ -188,14 +190,18 @@ def _normalize(text: str) -> str:
 
 def _clean(text: str) -> str:
     text = _normalize(text)
-    text = SPINNER_RE.sub("", text)
-    text = PREFIX_RE.sub("", text).strip()
-    decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
-    if decoration:
-        suffix = text[decoration.end() :]
-        symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
-        text = symbols + PREFIX_RE.sub("", suffix)
-    return SPINNER_RE.sub("", text).strip()
+    while True:  # Harness names can stack, as in "omp: π ⠋ Review".
+        previous = text
+        text = SPINNER_RE.sub("", text)
+        text = PREFIX_RE.sub("", text).strip()
+        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+        if decoration:
+            suffix = text[decoration.end() :]
+            symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration.group())
+            text = symbols + PREFIX_RE.sub("", suffix)
+        text = SPINNER_RE.sub("", text).strip()
+        if text == previous:
+            return text
 
 
 def _classification_titles(text: str) -> list[str]:
@@ -220,6 +226,12 @@ def _is_shell_title(text: str) -> bool:
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
+    # Any installed program with at most one argument, such as "make test"; longer titles are usually prose.
+    program = re.fullmatch(r"([a-z][a-z0-9_.+-]*)(?: \S+)?", text)
+    if program and shutil.which(program[1]):
+        return True
+    if re.fullmatch(r"(?:\S+ )?--?[A-Za-z]\S*(?: \S+)?", text) and (text[0] == "-" or text.split()[0].casefold() in BRANDS):
+        return True  # A launch command or its leftover flags, such as "Hermes --resume" or "--help".
     if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
     if re.match(r"[A-Z_][A-Z0-9_]*=", text):

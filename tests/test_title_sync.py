@@ -112,6 +112,52 @@ class TitleTests(unittest.TestCase):
                 pane = {"agent": "omp", "terminal_title_stripped": title}
                 self.assertEqual(self.module.desired_title(pane), expected)
 
+    def test_keeps_a_sign_glued_to_the_title_after_the_prefix(self) -> None:
+        for title, expected in (
+            ("Hermes: -1 offset", "Hermes: -1 offset"),
+            ("Hermes: ⠋ -1 offset", "Hermes: -1 offset"),
+            ("Hermes - -2 retries", "Hermes: -2 retries"),
+            ("Hermes:-1 offset", "Hermes: -1 offset"),
+            ("Hermes -> Review", "Hermes: Review"),
+            ("Hermes->Review", "Hermes: Review"),
+            ("Hermes: --verbose flag is ignored", "Hermes: --verbose flag is ignored"),
+        ):
+            with self.subTest(title=title):
+                pane = {"agent": "hermes", "terminal_title_stripped": title}
+                self.assertEqual(self.module.desired_title(pane), expected)
+
+    def test_flags_left_by_a_launch_command_are_not_titles(self) -> None:
+        for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x")):
+            with self.subTest(title=title):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
+
+    def test_removes_frames_behind_stacked_harness_names(self) -> None:
+        for agent, title, expected in (
+            ("omp", "omp: π ⠋ Review", "OMP: Review"),
+            ("omp", "OMP | π ⣠ Review", "OMP: Review"),
+            ("omp", "⠋ omp: π: ⠋ Review", "OMP: Review"),
+            ("claude", "Claude: ✳ Claude: ⠋ Review", "Claude: Review"),
+        ):
+            with self.subTest(title=title):
+                pane = {"agent": agent, "terminal_title_stripped": title}
+                self.assertEqual(self.module.desired_title(pane), expected)
+
+    def test_rejects_any_installed_command_with_at_most_one_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as bin_dir:
+            for name in ("make", "just", "pytest", "lazygit"):
+                tool = Path(bin_dir) / name
+                tool.write_text("#!/bin/sh\n")
+                tool.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": bin_dir}):
+                for title in ("make test", "just lint", "pytest tests/unit", "lazygit", "Codex: make test", "⠋ just lint"):
+                    with self.subTest(title=title):
+                        self.assertIsNone(self.module.desired_title({"agent": "codex", "terminal_title": title}))
+                for title in ("make login faster", "fix tests", "Make test", "review"):
+                    with self.subTest(title=title):
+                        self.assertEqual(
+                            self.module.desired_title({"agent": "codex", "terminal_title": title}), f"Codex: {title}"
+                        )
+
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
         self.assertEqual(self.module.desired_title(pane), "Hermes: 🚀 Launch review")

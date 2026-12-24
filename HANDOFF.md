@@ -2,13 +2,14 @@
 
 ## Current status
 
-Last updated: 2026-12-24. `v0.1.2` is published and runs on macbook16, macbook13, DEV-001 and agent-001. It caps titles at 80 characters and namespaces the ownership token.
+Last updated: 2026-12-24, Claude on DEV-001. `v0.1.2` runs on macbook16, macbook13, DEV-001 and agent-001. Branch `fix-v013-title-gaps` fixes the three title gaps for `v0.1.3`; PR, verdict and head SHA are recorded in Beads `aidev-wkxj`.
 
 ```toon
-release[3]{version,stage}:
+release[4]{version,stage}:
   0.1.0,published
   0.1.1,published
   0.1.2,published and installed on all four hosts
+  0.1.3,in review; tag after the merge
 ```
 
 ## Done
@@ -17,13 +18,13 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Decide whether the Raspberry Pi gets the plugin; it has no install. Known small gaps, fix them with the next change:
+After the merge, tag `v0.1.3`, publish the release and run `herdr plugin update ravitharuma.harness-title-sync --yes` on each host. Decide whether the Raspberry Pi gets the plugin; it has no install.
 
 ```toon
-gaps[3]{input,result}:
-  "`Hermes: -1 offset`",the leading minus is dropped
-  "`omp: π ⠋ Review`",a frame behind two stacked harness names stays
-  "`make test`",an uncommon command can show as a title
+fixed[3]{input,result}:
+  "`Hermes: -1 offset`",the minus is kept because only a dash not glued to a word is a separator
+  "`omp: π ⠋ Review`",prefixes and frames are peeled until none is left
+  "`make test`",a lowercase installed program with at most one argument is hidden
 ```
 
 ## Open decisions
@@ -32,6 +33,6 @@ None for documentation. See [Decisions](DECISIONS.md).
 
 ## Gotchas
 
-The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`.
+The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH`, so a program Herdr cannot see is not recognised, and a two-word lowercase title that starts with an installed program, such as `install deps`, is hidden.
 
 Also follow `~/.agents/HANDOFF.md` if present.
