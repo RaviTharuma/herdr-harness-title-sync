@@ -2,29 +2,30 @@
 
 ## Current status
 
-Last updated: 2026-12-24, Claude on DEV-001. `v0.1.2` runs on macbook16, macbook13, DEV-001 and agent-001. Branch `fix-v013-title-gaps` fixes the three title gaps for `v0.1.3`; PR, verdict and head SHA are recorded in Beads `aidev-wkxj`.
+Last updated: 2026-12-24, Claude on DEV-001. `v0.1.3` is released from PR #8 (merge `5bf44597e4d435740902811dba4978ea2f4e4909`, reviewed head `d1ca36e9d60166e4e18e3a45f3717fe0ba77af1b`, Claude Opus ACCEPT on that head, CI green). DEV-001 and agent-001 run it; the running script matches the tag. macbook13 and macbook16 still run `v0.1.2`. Holds: none.
 
 ```toon
 release[4]{version,stage}:
   0.1.0,published
   0.1.1,published
-  0.1.2,published and installed on all four hosts
-  0.1.3,in review; tag after the merge
+  0.1.2,published; still on macbook13 and macbook16
+  0.1.3,published; installed on DEV-001 and agent-001
 ```
 
 ## Done
 
-The native manifest, per-session worker, synthetic socket tests, end-to-end test against real Herdr, Linux/macOS CI, and MIT license are in place.
+The native manifest, per-session worker, synthetic socket tests, end-to-end test against real Herdr, Linux/macOS CI, and MIT license are in place. `v0.1.3` keeps a glued minus, peels stacked harness names and frames, and hides bare installed-program titles such as `make test`.
 
 ## Next steps
 
-After the merge, tag `v0.1.3`, publish the release and run `herdr plugin update ravitharuma.harness-title-sync --yes` on each host.
+The macbook16 Claude session runs `herdr plugin update ravitharuma.harness-title-sync --yes` on macbook13 and macbook16 and checks `herdr plugin list` for `@5bf4459`; tracked in Beads `aidev-wkxj`. Small non-blocking gaps from the review, fix them with the next change:
 
 ```toon
-fixed[3]{input,result}:
-  "`Hermes: -1 offset`",the minus is kept because only a dash not glued to a word is a separator
-  "`omp: π ⠋ Review`",prefixes and frames are peeled until none is left
-  "`make test`",a bare lowercase terminal title naming an installed program with at most one argument is hidden
+gaps[4]{input,result}:
+  "`✳ Claude --resume fails on macOS`",a bare harness name plus flag hides a sentence-shaped title
+  "`omp: ✳ codex: ✳ test login`",a ✳ behind a foreign harness name stays
+  "`--verbose` from a session database",flag-only titles are hidden from every source
+  "thousands of stacked prefixes",cleaning is quadratic; cap the raw title length first
 ```
 
 ## Open decisions
