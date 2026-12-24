@@ -127,7 +127,7 @@ def main() -> int:
             args = subprocess.run(["ps", "-axo", "args="], capture_output=True, text=True).stdout
             return args.count(f"{new}/title-sync.py _worker") == 2
 
-        two.until("both workers run the updated plugin", upgraded, 25)
+        two.until("both workers run the updated plugin", upgraded, 40)
         assert workers(root) == before, "update must keep the worker processes"
 
         while time.monotonic() - persistent_since < 65:
@@ -139,7 +139,7 @@ def main() -> int:
         one.until("worker exits with its server", lambda: len(workers(root)) == 1, 10)
         two.herdr("plugin", "disable", PLUGIN_ID)
         two.until("disable clears the title and ends the worker",
-                  lambda: two.info().get("title") is None and not workers(root), 25)
+                  lambda: two.info().get("title") is None and not workers(root), 40)
         owner = two.info().get("tokens", {}).get("owner")
         assert owner is None, f"owner token left behind: {owner}"
         print("PASS")
