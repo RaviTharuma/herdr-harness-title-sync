@@ -18,7 +18,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-The macbook16 Claude session runs `herdr plugin update ravitharuma.harness-title-sync --yes` on macbook13 and macbook16 and checks `herdr plugin list` for `@5bf4459`; tracked in Beads `aidev-wkxj`. Small non-blocking gaps from the review, fix them with the next change:
+The macbook16 Claude session runs `herdr plugin update ravitharuma.harness-title-sync --yes` on macbook13 and macbook16, then checks `herdr plugin list` for `@5bf4459` and that the running worker's `title-sync.py` has the same sha256 as `v0.1.3`. Run it only when the host's load ratio (load per core) is below 1.2. Tracked in Beads `aidev-m4zf`, linked to the closed `aidev-wkxj`. Small non-blocking gaps from the review, fix them with the next change:
 
 ```toon
 gaps[4]{input,result}:
