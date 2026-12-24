@@ -26,6 +26,9 @@ class HerdrRequest(socketserver.StreamRequestHandler):
         request = json.loads(self.rfile.readline())
         method, params = request["method"], request["params"]
         herdr = self.server
+        if params.get("clear_title"):
+            herdr.clear_requested.set()
+            herdr.clear_allowed.wait(3)
         with herdr.changed:
             if method == "plugin.list":
                 result = {"type": "plugin_list", "plugins": herdr.plugins}
@@ -82,6 +85,9 @@ class LifecycleTests(unittest.TestCase):
         herdr = self.stack.enter_context(HerdrSocket(str(self.root / name), HerdrRequest))
         os.chmod(herdr.server_address, 0o600)
         herdr.changed = threading.Condition()
+        herdr.clear_requested = threading.Event()
+        herdr.clear_allowed = threading.Event()
+        herdr.clear_allowed.set()
         herdr.plugins = [self.plugin(SCRIPT.parent)]
         herdr.panes = {"w1:p1": self.pane("Initial task")}
         herdr.titles = {("w1:p2", "other-plugin"): ("Keep this title", 60_000)}
@@ -158,7 +164,7 @@ class LifecycleTests(unittest.TestCase):
         ) for _ in range(4)]
         try:
             for process in processes:
-                self.assertEqual(process.wait(timeout=1), 0)
+                self.assertEqual(process.wait(timeout=3), 0)
         except subprocess.TimeoutExpired:
             self.fail("concurrent start blocked instead of returning")
         finally:
@@ -234,6 +240,20 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.action("status"), "stopped")
         self.action("start")
         self.wait_for_title("Codex: Initial task")
+
+    def test_start_while_the_old_worker_is_stopping_resumes_sync(self):
+        self.action("start")
+        self.wait_for_title("Codex: Initial task")
+        self.herdr.clear_allowed.clear()
+        self.addCleanup(self.herdr.clear_allowed.set)
+        self.action("stop")
+        self.assertTrue(self.herdr.clear_requested.wait(3), "worker did not begin to stop")
+        self.action("start")
+        with self.herdr.changed:
+            self.herdr.panes["w1:p1"] = self.pane("Task after restart")
+        self.herdr.clear_allowed.set()
+        self.wait_for_title("Codex: Task after restart")
+        self.assertEqual(self.action("status"), "running")
 
     def test_refresh_clears_owned_titles_on_disable_or_uninstall(self):
         script = self.accelerated_script("refresh")

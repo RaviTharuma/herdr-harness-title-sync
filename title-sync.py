@@ -17,7 +17,7 @@ import sys
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import quote
 
 PLUGIN_ID = "ravitharuma.harness-title-sync"
@@ -407,7 +407,6 @@ def clear_titles(path: str, managed: dict[str, str]) -> None:
 
 
 def run(path: str, stopped: Path, script: Path, lock_fd: int) -> None:
-    managed: dict[str, str] = {}
     terminating = False
 
     def terminate(_signum: int, _frame: Any) -> None:
@@ -420,6 +419,14 @@ def run(path: str, stopped: Path, script: Path, lock_fd: int) -> None:
     def should_stop() -> bool:
         return terminating or stopped.exists()
 
+    # A start during cleanup removes the marker: serve again instead of exiting.
+    while serve(path, script, lock_fd, should_stop) and not should_stop():
+        pass
+
+
+def serve(path: str, script: Path, lock_fd: int, should_stop: Callable[[], bool]) -> bool:
+    """Mirror titles until told to stop. Return False when the server or plugin is gone."""
+    managed: dict[str, str] = {}
     stream: LineSocket | None = None
     last_error = ""
     try:
@@ -428,8 +435,10 @@ def run(path: str, stopped: Path, script: Path, lock_fd: int) -> None:
             try:
                 if time.monotonic() >= next_refresh:
                     root = get_plugin_root(path)
-                    if root is None or should_stop():
-                        return
+                    if root is None:
+                        return False
+                    if should_stop():
+                        break
                     new_script = (root / "title-sync.py").resolve()
                     if new_script != script:
                         if stream is not None:
@@ -461,12 +470,13 @@ def run(path: str, stopped: Path, script: Path, lock_fd: int) -> None:
                     print(f"herdr-title-sync: {message}", file=sys.stderr, flush=True)
                     last_error = message
                 if not os.path.lexists(path):
-                    return  # The server is gone; its next startup launches a new worker.
+                    return False  # The server is gone; its next startup launches a new worker.
                 for _ in range(8):
                     if should_stop():
                         break
                     time.sleep(0.25)
                 next_refresh = 0.0
+        return True
     finally:
         if stream is not None:
             stream.close()
@@ -488,6 +498,19 @@ def session_state_dir(socket_path: str) -> Path:
             raise SyncError("Herdr plugin state must be a user-owned directory")
         directory.chmod(0o700)
     return state
+
+
+def take_lock(lock_fd: int, wait: float) -> bool:
+    """Try the worker lock; a start waits briefly for a worker that is exiting."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
 
 
 def open_state_file(path: Path, flags: int) -> int:
@@ -525,9 +548,7 @@ def main() -> int:
             return 0
         lock_fd = open_state_file(state / "worker.lock", os.O_RDWR)
         try:
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+            if not take_lock(lock_fd, wait=0.5 if action == "start" else 0):
                 if action == "status":
                     print("running")
                 return 0
