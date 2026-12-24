@@ -1,6 +1,6 @@
 # Pane title design
 
-Put the detected brand first, followed by a colon and the task. Strip recognized prefixes, normalize whitespace and cap the entire title at 160 characters.
+Put the detected brand first, followed by a colon and the task. Strip recognized prefixes, normalize whitespace and cap the entire title at 80 characters, the most Herdr keeps.
 
 ```toon
 examples[3]{agent,input,result}:
