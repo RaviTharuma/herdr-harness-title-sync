@@ -335,15 +335,24 @@ class SyncTests(unittest.TestCase):
             "claude --dangerously-skip-permissions", "codex -p work", "npm run dev",
             "codex resume 0000-11 -m example-model -c x=1", "opencode run --model example Fix it",
             "✳ Claude Code", "Codex CLI", "OpenAI Codex",
+            "user@example ~/projects/x", "example: ~/projects/x", "example: /srv/x", "user@example",
+            "[user@example projects]$", "[example] codex ~/p/x", "[example] vim /srv/x", "codex ~",
+            "codex resume 0000-11", "ENV=1 codex",
         ):
             with self.subTest(title=title):
                 self.assertIsNone(self.module.desired_title({"agent": "codex", "terminal_title": title}))
+
+    def test_rejects_every_bare_agent_id(self) -> None:
+        for agent in self.module.BRANDS:
+            with self.subTest(agent=agent):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title": agent}))
 
     def test_keeps_task_titles_that_resemble_commands(self) -> None:
         for title in (
             "Git push fails in CI", "make login faster", "find the slow query",
             "Fix the --verbose flag", "Python 3.14 migration", "Review a/b testing",
             "go through open issues", "Claude Code hooks cleanup", "Codex resume loses -m flag",
+            "[WIP] Fix parser", "CI/CD", "API: /users returns 500", "codex title sync",
         ):
             with self.subTest(title=title):
                 self.assertEqual(

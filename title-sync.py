@@ -59,7 +59,10 @@ PREFIX_RE = re.compile(
 )
 SPINNER_RE = re.compile(r"^(?:✳️?\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
-HOST_PATH_RE = re.compile(r"^[^\s@]+@[^\s:]+:\s*(?:~|/)")
+# Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
+PROMPT_RE = re.compile(
+    r"^\[?[\w.-]+@[\w.-]+(?:[\s:\]]|$)|^[a-z0-9.-]+:\s*(?:~|/)|(?:^|\s)~(?:/\S*)?$|^\[[^\]\s]+\] \S+ /\S*$"
+)
 PATH_PREFIX_RE = re.compile(
     r"^(?:file://|[A-Za-z]:[\\/]|\\\\|/|~/|\./|\.\./|\{)", re.IGNORECASE
 )
@@ -210,13 +213,15 @@ def _is_default_title(text: str) -> bool:
 
 def _is_shell_title(text: str) -> bool:
     lowered = text.casefold()
-    if not text or HOST_PATH_RE.match(text) or PATH_PREFIX_RE.match(text):
+    if not text or PROMPT_RE.search(text) or PATH_PREFIX_RE.match(text):
         return True
     if text.split()[0] in COMMANDS or COMMAND_ARGUMENT_RE.match(text):
         return True
-    if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]", text):
+    if text.split()[0] in BRANDS and re.search(r"\s--?[A-Za-z]|^\S+ (?:exec|resume|run)\b", text):
         return True  # A harness launch command such as "codex resume ID -m MODEL".
-    if text == "~" or ("/" in text and " " not in text):
+    if re.match(r"[A-Z_][A-Z0-9_]*=", text):
+        return True
+    if "/" in text and " " not in text and not text.isupper():
         return True
     if lowered.endswith((" sh -lc", " bash -lc", " zsh -lc")):
         return True
@@ -236,7 +241,9 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     normalized = _normalize(raw)
     cleaned = _clean(normalized)
     classified = _classification_title(normalized)
-    if _is_shell_title(normalized) or _is_shell_title(classified) or _is_default_title(classified) or _is_default_title(cleaned):
+    if _is_shell_title(normalized) or _is_shell_title(classified) or any(
+        map(_is_default_title, (normalized, classified, cleaned))
+    ):
         return None
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
