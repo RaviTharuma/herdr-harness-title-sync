@@ -2,14 +2,14 @@
 
 ## Current status
 
-Last updated: 2026-12-24, Claude on DEV-001. `v0.1.3` is released from PR #8 (merge `5bf44597e4d435740902811dba4978ea2f4e4909`, reviewed head `d1ca36e9d60166e4e18e3a45f3717fe0ba77af1b`, Claude Opus ACCEPT on that head, CI green). DEV-001 and agent-001 run it; the running script matches the tag. macbook13 and macbook16 still run `v0.1.2`. Holds: none.
+Last updated: 2026-12-24, Claude on DEV-001. `v0.1.3` is released from PR #8 (merge `5bf44597e4d435740902811dba4978ea2f4e4909`, reviewed head `d1ca36e9d60166e4e18e3a45f3717fe0ba77af1b`, Claude Opus ACCEPT on that head, CI green). It runs on macbook16, macbook13, DEV-001 and agent-001; on each host the running `title-sync.py` has the same sha256 as the tag, with one worker (Beads `aidev-m4zf`). Holds: none.
 
 ```toon
 release[4]{version,stage}:
   0.1.0,published
   0.1.1,published
-  0.1.2,published; still on macbook13 and macbook16
-  0.1.3,published; installed on DEV-001 and agent-001
+  0.1.2,published
+  0.1.3,published and installed on all four hosts
 ```
 
 ## Done
@@ -18,7 +18,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-The macbook16 Claude session runs `herdr plugin update ravitharuma.harness-title-sync --yes` on macbook13 and macbook16, then checks `herdr plugin list` for `@5bf4459` and that the running worker's `title-sync.py` has the same sha256 as `v0.1.3`. Run it only when the host's load ratio (load per core) is below 1.2. Tracked in Beads `aidev-m4zf`, linked to the closed `aidev-wkxj`. Small non-blocking gaps from the review, fix them with the next change:
+Small non-blocking gaps from the review, fix them with the next change:
 
 ```toon
 gaps[4]{input,result}:
@@ -34,6 +34,6 @@ None for documentation. See [Decisions](DECISIONS.md).
 
 ## Gotchas
 
-The pinned install needs the tag. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt. Past the first harness name only the pane's own names are peeled, so `OMP: Codex: rate limits` keeps `Codex`. `Hermes -1 offset` without a colon is not treated as a prefix.
+The pinned install needs the tag. `herdr plugin update` refetches the ref recorded at install. The fleet hosts were installed without `--ref`, so they follow `main`, and `herdr plugin list` can show a newer docs commit than the tag. An install with `--ref v0.1.3` stays on that tag until it is reinstalled with a new `--ref`. To check a host, take the script path from `pgrep -af 'title-sync.py _worker'` (macOS: `ps -axo args`) and compare its sha256 with `git show v0.1.3:title-sync.py | sha256sum` (macOS: `shasum -a 256`); older checkouts with other hashes sit next to it. Manual stop lasts only until explicit start or Herdr server startup. Subscriptions use `pane.updated` but Herdr delivers `pane_updated`. The command check uses the worker's `PATH` and applies only to a bare terminal title, so a program Herdr cannot see is not recognised, and a bare two-word lowercase title that starts with an installed program, such as `install deps`, is hidden. Session database titles and titles behind a harness name are exempt. Past the first harness name only the pane's own names are peeled, so `OMP: Codex: rate limits` keeps `Codex`. `Hermes -1 offset` without a colon is not treated as a prefix.
 
 Also follow `~/.agents/HANDOFF.md` if present.
