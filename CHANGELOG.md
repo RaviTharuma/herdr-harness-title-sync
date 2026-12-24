@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5
+
+In OMP and Pi panes the π symbol right before the task is removed even without a separator, so `omp: π Review` and `π Review` show as `OMP: Review`. Other harnesses keep π as title text, as in `Claude: π is 3.14`.
+
+```toon
+fixed[1]{area,change}:
+  pi symbol,"π followed by a space is peeled only in OMP and Pi panes; a command behind it, such as `π git status`, is still hidden"
+```
+
 ## 0.1.4
 
 Four small title gaps from the 0.1.3 review are closed.
