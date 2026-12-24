@@ -85,7 +85,7 @@ class TitleTests(unittest.TestCase):
     def test_title_is_stable_across_spinner_frames(self) -> None:
         titles = {
             self.module.desired_title({"agent": "omp", "terminal_title_stripped": f"π {frame} Review the rollout"})
-            for frame in ("⠋", "⠇", "⣠", ">")
+            for frame in ("⠋", "⠇", "⣠")
         }
         self.assertEqual(titles, {"OMP: Review the rollout"})
 
@@ -105,12 +105,31 @@ class TitleTests(unittest.TestCase):
     def test_removes_spinner_frame_next_to_symbol_or_separator(self) -> None:
         for title, expected in (
             ("🚀 ⠋ Review", "OMP: 🚀 Review"),
-            ("π ⠋: Review", "OMP: Review"),
-            ("π: ⠋ > Review", "OMP: Review"),
+            ("π ⠋: Review", "OMP: : Review"),
+            ("π: ⠋ > Review", "OMP: : > Review"),
         ):
             with self.subTest(title=title):
                 pane = {"agent": "omp", "terminal_title_stripped": title}
                 self.assertEqual(self.module.desired_title(pane), expected)
+
+    def test_strips_spinner_frames_and_pi_symbol_after_a_harness_prefix(self) -> None:
+        for title in ("omp: π ⠋ Review", "omp: ⠋ π Review"):
+            with self.subTest(title=title):
+                self.assertEqual(
+                    self.module.desired_title({"agent": "omp", "terminal_title_stripped": title}),
+                    "OMP: Review",
+                )
+
+    def test_keeps_a_leading_minus_after_the_harness_prefix(self) -> None:
+        pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: -1 offset"}
+        self.assertEqual(self.module.desired_title(pane), "Hermes: -1 offset")
+        pane = {"agent": "hermes", "terminal_title_stripped": "-1 offset"}
+        self.assertEqual(self.module.desired_title(pane), "Hermes: -1 offset")
+
+    def test_rejects_build_tool_commands(self) -> None:
+        for title in ("make test", "go test ./..."):
+            with self.subTest(title=title):
+                self.assertIsNone(self.module.desired_title({"agent": "claude", "terminal_title": title}))
 
     def test_keeps_other_leading_symbols(self) -> None:
         pane = {"agent": "hermes", "terminal_title_stripped": "Hermes: 🚀 Launch review"}
@@ -386,9 +405,9 @@ class SyncTests(unittest.TestCase):
 
     def test_keeps_task_titles_that_resemble_commands(self) -> None:
         for title in (
-            "Git push fails in CI", "make login faster", "find the slow query",
+            "Git push fails in CI", "Make login faster", "find the slow query",
             "Fix the --verbose flag", "Python 3.14 migration", "Review a/b testing",
-            "go through open issues", "Claude Code hooks cleanup", "Codex resume loses -m flag",
+            "Go through open issues", "Claude Code hooks cleanup", "Codex resume loses -m flag",
             "[WIP] Fix parser", "https://example.com/a VS https://example.com/b", "CI/CD", "API: /users returns 500", "codex title sync",
         ):
             with self.subTest(title=title):

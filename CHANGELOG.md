@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3
+
+Cleaner task titles: spinner noise behind a harness name is gone, a leading minus after the harness name is kept, and build tool commands like `make test` stay hidden.
+
+```toon
+fixed[3]{area,change}:
+  spinner noise,"the omp symbol and animation frames behind the harness name are removed, so `omp: π ⠋ Review` shows as `OMP: Review`"
+  leading minus,"`Hermes: -1 offset` keeps the minus; only the separator right after the harness name is stripped"
+  commands,"`make` and `go` count as shell commands, so `make test` and `go test ./...` stay hidden; chat titles starting lowercase may be hidden too, while capitalized ones like `Make login faster` still show"
+```
+
 ## 0.1.2
 
 Titles now fit what Herdr keeps, and the plugin no longer clobbers other reporters' tokens.

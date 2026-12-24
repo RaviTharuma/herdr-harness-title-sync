@@ -55,11 +55,11 @@ BRANDS = {
 PREFIX_RE = re.compile(
     r"^(?:agy|amp|antigravity|claude|codex|cursor(?: agent)?|devin|grok|hermes|"
     r"oh[- ]?my[- ]?openagent|oh[- ]?my[- ]?pi|omo(?: native)?|omp|"
-    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—\u2800-\u28ff]\s*)+",
+    r"openclaw|opencode|oc|pi|prime|π)\s*(?:[:|>\-–—π\u2800-\u28ff]+|(?<!\w)-)\s*",
     re.IGNORECASE,
 )
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
-SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
+SPINNER_RE = re.compile(r"^(?:(?:✳️?|[π\u2800-\u28ff])\s*)+")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -78,7 +78,7 @@ DEFAULT_TITLE_KEYS = {
 # Chat titles rarely start with these exact lowercase words; hiding one beats leaking a command.
 COMMANDS = frozenset(
     "awk bash brew bun bunx cargo cd chmod chown cp curl deno docker exec fish gh git grep helm htop "
-    "journalctl jq kubectl ln ls mkdir mise mosh mv nano node npm npx nvim pip pip3 pnpm psql python "
+    "go journalctl jq kubectl ln ls make mkdir mise mosh mv nano node npm npx nvim pip pip3 pnpm psql python "
     "python3 rg rm rsync scp sed sh ssh su sudo systemctl tail tar tmux tssh uv uvx vi vim wget yarn zsh".split()
 )
 # A harness binary, or any other lowercase word, followed by a flag or path argument.
@@ -202,7 +202,7 @@ def _classification_titles(text: str) -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
     titles = [_normalize(text)]
     while True:
-        undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
+        undecorated = re.sub(r"^[^\wπ./~{\\-]+", "", titles[-1], flags=re.UNICODE)
         peeled = PREFIX_RE.sub("", undecorated).strip()
         if peeled == titles[-1]:
             return titles
