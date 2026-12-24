@@ -25,7 +25,8 @@ SOURCE = f"plugin:{PLUGIN_ID}"
 TTL_MS = 60_000
 REFRESH_SECONDS = 20
 GIVE_UP_SECONDS = 30
-MAX_TITLE_CHARS = 160
+MAX_TITLE_CHARS = 80  # Herdr keeps only the first 80 characters of a reported title.
+OWNER_TOKEN = "harness_title_sync"  # Tokens are pane-wide, so the key is namespaced.
 MAX_LINE_BYTES = 512 * 1024
 
 BRANDS = {
@@ -323,7 +324,7 @@ def sync_pane(
                 "pane_id": pane_id,
                 "source": SOURCE,
                 "title": title,
-                "tokens": {"owner": SOURCE},
+                "tokens": {OWNER_TOKEN: SOURCE},
                 "ttl_ms": TTL_MS,
             },
         )
@@ -332,7 +333,7 @@ def sync_pane(
         rpc(
             path,
             "pane.report_metadata",
-            {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {"owner": None}},
+            {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {OWNER_TOKEN: None}},
         )
         managed.pop(pane_id, None)
 
@@ -355,7 +356,7 @@ def reconcile(path: str, managed: dict[str, str]) -> None:
         if pane_id:
             seen.add(pane_id)
         tokens = pane.get("tokens")
-        if pane_id and isinstance(tokens, dict) and tokens.get("owner") == SOURCE:
+        if pane_id and isinstance(tokens, dict) and tokens.get(OWNER_TOKEN) == SOURCE:
             managed.setdefault(pane_id, "")
         sync_pane(path, pane, managed, refresh=True)
     for pane_id in set(managed) - seen:
@@ -416,7 +417,7 @@ def clear_titles(path: str, managed: dict[str, str]) -> None:
             if not isinstance(pane, dict):
                 continue
             tokens = pane.get("tokens")
-            if isinstance(tokens, dict) and tokens.get("owner") == SOURCE and pane.get("pane_id"):
+            if isinstance(tokens, dict) and tokens.get(OWNER_TOKEN) == SOURCE and pane.get("pane_id"):
                 managed.setdefault(pane["pane_id"], "")
     except (OSError, SyncError):
         pass  # Known titles can still be cleared; TTL covers an unavailable server.
@@ -425,7 +426,7 @@ def clear_titles(path: str, managed: dict[str, str]) -> None:
             rpc(
                 path,
                 "pane.report_metadata",
-                {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {"owner": None}},
+                {"pane_id": pane_id, "source": SOURCE, "clear_title": True, "tokens": {OWNER_TOKEN: None}},
             )
         except (OSError, SyncError):
             continue

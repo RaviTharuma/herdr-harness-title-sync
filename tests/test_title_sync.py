@@ -178,7 +178,7 @@ class TitleTests(unittest.TestCase):
         self.assertTrue(title.startswith("Pi: Plan "))
         self.assertNotIn("\x1b", title)
         self.assertNotIn("\n", title)
-        self.assertLessEqual(len(title), self.module.MAX_TITLE_CHARS)
+        self.assertEqual(len(title), 80)  # Herdr itself keeps only 80 characters.
 
 
 class SyncTests(unittest.TestCase):
@@ -222,7 +222,7 @@ class SyncTests(unittest.TestCase):
                 "pane_id": "w1:p1",
                 "source": self.module.SOURCE,
                 "title": "Claude: Fix title propagation",
-                "tokens": {"owner": self.module.SOURCE},
+                "tokens": {"harness_title_sync": self.module.SOURCE},
                 "ttl_ms": self.module.TTL_MS,
             },
         )
@@ -232,7 +232,7 @@ class SyncTests(unittest.TestCase):
                 "pane_id": "w1:p1",
                 "source": self.module.SOURCE,
                 "clear_title": True,
-                "tokens": {"owner": None},
+                "tokens": {"harness_title_sync": None},
             },
         )
         self.assertEqual(managed, {})
@@ -261,7 +261,7 @@ class SyncTests(unittest.TestCase):
                     "pane_id": "w1:p1",
                     "source": self.module.SOURCE,
                     "clear_title": True,
-                    "tokens": {"owner": None},
+                    "tokens": {"harness_title_sync": None},
                 }
             ],
         )

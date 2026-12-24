@@ -140,8 +140,8 @@ def main() -> int:
         two.herdr("plugin", "disable", PLUGIN_ID)
         two.until("disable clears the title and ends the worker",
                   lambda: two.info().get("title") is None and not workers(root), 40)
-        owner = two.info().get("tokens", {}).get("owner")
-        assert owner is None, f"owner token left behind: {owner}"
+        owner = two.info().get("tokens", {}).get("harness_title_sync")
+        assert owner is None, f"ownership token left behind: {owner}"
         print("PASS")
         return 0
     finally:

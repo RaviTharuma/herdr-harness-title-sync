@@ -2,12 +2,13 @@
 
 ## Current status
 
-Last updated: 2026-12-24. `v0.1.1` is published and runs on the whole fleet in place of the former title service.
+Last updated: 2026-12-24. `v0.1.1` is published and runs on the whole fleet in place of the former title service. `v0.1.2` caps titles at 80 characters and namespaces the ownership token.
 
 ```toon
-release[2]{version,stage}:
+release[3]{version,stage}:
   0.1.0,published
   0.1.1,published
+  0.1.2,tag follows the merge of the title cap and token fix
 ```
 
 ## Done
@@ -16,7 +17,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Nothing is open. Known small gaps, fix them with the next change:
+After the merge, tag `v0.1.2`, publish the release and update the installed plugins. Known small gaps, fix them with the next change:
 
 ```toon
 gaps[3]{input,result}:

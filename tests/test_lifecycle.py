@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import select
 import shutil
 import socketserver
@@ -33,9 +34,22 @@ class HerdrRequest(socketserver.StreamRequestHandler):
             if method == "plugin.list":
                 result = {"type": "plugin_list", "plugins": herdr.plugins}
             elif method == "pane.list":
-                result = {"type": "pane_list", "panes": list(herdr.panes.values())}
+                panes = [
+                    {**pane, "tokens": dict(herdr.tokens.get(pane["pane_id"], {}))}
+                    for pane in herdr.panes.values()
+                ]
+                result = {"type": "pane_list", "panes": panes}
             elif method == "pane.report_metadata":
                 key = (params["pane_id"], params["source"])
+                # Like Herdr: tokens are one pane-wide map, patched by any source; None removes.
+                for name, value in params.get("tokens", {}).items():
+                    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+                        raise AssertionError(f"Herdr rejects token key {name!r}")
+                    pane_tokens = herdr.tokens.setdefault(params["pane_id"], {})
+                    if value is None:
+                        pane_tokens.pop(name, None)
+                    else:
+                        pane_tokens[name] = value
                 if params.get("clear_title"):
                     herdr.titles.pop(key, None)
                 else:
@@ -91,6 +105,7 @@ class LifecycleTests(unittest.TestCase):
         herdr.plugins = [self.plugin(SCRIPT.parent)]
         herdr.panes = {"w1:p1": self.pane("Initial task")}
         herdr.titles = {("w1:p2", "other-plugin"): ("Keep this title", 60_000)}
+        herdr.tokens = {}
         herdr.requests = []
         herdr.subscriber = None
         thread = threading.Thread(target=herdr.serve_forever, args=(0.01,))
@@ -228,6 +243,34 @@ class LifecycleTests(unittest.TestCase):
             self.herdr.subscriber.sendall((json.dumps(event) + "\n").encode())
         self.wait_for_title("Codex: Live task")
         self.assertEqual(self.herdr.requests.count("pane.list"), 1)
+
+    def test_ownership_token_leaves_other_reporters_tokens_alone(self):
+        self.herdr.tokens["w1:p1"] = {"owner": "other-plugin"}
+        self.action("start")
+        self.wait_for_title("Codex: Initial task")
+        self.assertEqual(
+            self.herdr.tokens["w1:p1"], {"owner": "other-plugin", "harness_title_sync": SOURCE}
+        )
+        self.action("stop")
+        self.wait_for_exit()
+        self.assertEqual(self.herdr.tokens["w1:p1"], {"owner": "other-plugin"})
+
+    def test_ownership_survives_a_crash_and_is_cleared_after_restart(self):
+        # A previous worker crashed after titling w1:p3, which no longer shows an agent.
+        self.herdr.panes["w1:p3"] = {"pane_id": "w1:p3", "terminal_title_stripped": "~/projects"}
+        self.herdr.tokens["w1:p3"] = {"harness_title_sync": SOURCE}
+        self.herdr.titles[("w1:p3", SOURCE)] = ("Codex: Stale task", 60_000)
+        self.action("start")
+        self.wait_for(lambda: ("w1:p3", SOURCE) not in self.herdr.titles)
+        self.assertEqual(self.herdr.tokens["w1:p3"], {})
+
+    def test_long_titles_fit_the_80_characters_herdr_keeps(self):
+        self.herdr.panes["w1:p1"] = self.pane("Plan " + "x" * 300)
+        self.action("start")
+        self.wait_for(lambda: ("w1:p1", SOURCE) in self.herdr.titles)
+        title = self.herdr.titles[("w1:p1", SOURCE)][0]
+        self.assertEqual(len(title), 80)
+        self.assertTrue(title.startswith("Codex: Plan x"))
 
     def test_stop_clears_titles_and_watchdog_does_not_resume(self):
         self.action("start")
