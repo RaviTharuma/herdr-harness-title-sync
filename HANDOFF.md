@@ -2,16 +2,16 @@
 
 ## Current status
 
-Last updated: 2026-12-24, Claude on DEV-001. `v0.1.5` is released from PR #13 (merge `46fc1d820311aa4316286c180458e4bc44a94f9f`, reviewed head `20d803a7ac71035a96bc741a297d9227ce6b1a0a`, Claude Opus ACCEPT on that head, CI green). It runs on DEV-001 and agent-001; on each the running `title-sync.py` has the tag's sha256 (prefix `a035e0161966b71e`), with one worker. macbook13 and macbook16 still run `v0.1.3`. Tracked in Beads `aidev-a4s3` (closed) and `aidev-qo1t` (Mac rollout). Holds: none.
+Last updated: 2026-12-25, Claude on macbook16. `v0.1.5` is released from PR #13 (merge `46fc1d820311aa4316286c180458e4bc44a94f9f`, reviewed head `20d803a7ac71035a96bc741a297d9227ce6b1a0a`, Claude Opus ACCEPT on that head, CI green). It runs on macbook16, macbook13, DEV-001 and agent-001; on each the running `title-sync.py` has the tag's sha256 (prefix `a035e0161966b71e`), with one worker (Beads `aidev-qo1t`, closed). Holds: none.
 
 ```toon
 release[6]{version,stage}:
   0.1.0,published
   0.1.1,published
   0.1.2,published
-  0.1.3,published; still on macbook13 and macbook16
+  0.1.3,published
   0.1.4,published
-  0.1.5,published; installed on DEV-001 and agent-001
+  0.1.5,published and installed on all four hosts
 ```
 
 ## Done
@@ -19,8 +19,6 @@ release[6]{version,stage}:
 The native manifest, per-session worker, synthetic socket tests, end-to-end test against real Herdr, Linux/macOS CI, and MIT license are in place. `v0.1.3` keeps a glued minus, peels stacked harness names and frames, and hides bare installed-program titles. `v0.1.4` shows sentences about harness flags, drops frames behind kept foreign names, keeps flag-only database titles and reads at most 2048 raw characters. `v0.1.5` peels the π symbol without a separator in OMP and Pi panes.
 
 ## Next steps
-
-The macbook16 Claude session updates macbook13 and macbook16 to `v0.1.5` when their load ratio is below 1.2, and compares the running script's sha256 with the tag; tracked in Beads `aidev-qo1t`.
 
 Fix these small, non-blocking review gaps with the next change:
 
