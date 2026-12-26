@@ -6,7 +6,7 @@ Flags left over from a launch command are hidden even when they sit behind a ✳
 
 ```toon
 fixed[1]{area,change}:
-  decorated flags,"undecoration keeps a flag's leading dashes so `✳ --help` reads as leftover flags, and the dash-stripped form stays exposed so `✳ --cd /tmp/demo` still reads as the command `cd /tmp/demo`"
+  decorated flags,"classification runs two chains: the original dash-stripping one keeps command filtering (`✳ --git status`, `✳ --make test`), and a dash-preserving one adds the flags-only view so `✳ --help` reads as leftover flags instead of a task"
 ```
 
 ## 0.1.5

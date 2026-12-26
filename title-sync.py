@@ -234,11 +234,11 @@ def _clean(text: str, brand: str | None = None) -> str:
             return (kept + text).strip()
 
 
-def _classification_titles(text: str, brand: str | None = None) -> list[str]:
+def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str | None) -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
-    titles = [_normalize(text)]
+    titles = [text]
     while True:
-        undecorated = DECORATION_RE.sub("", titles[-1])
+        undecorated = undecoration.sub("", titles[-1])
         peeled = PREFIX_RE.sub("", undecorated).strip()
         # One layer per pass, so the flags check still sees "--help" in "omp: π ⠋ --help".
         if peeled == undecorated and brand is not None and _names_brand("π", brand):
@@ -246,10 +246,22 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
-        # The dash-preserving undecoration keeps "--cd /tmp/demo"; the aggressive form also
-        # exposes it without dashes, so a flag with a separate value still reads as "cd /tmp/demo".
-        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated),
-                   AGGRESSIVE_UNDECORATION_RE.sub("", undecorated), peeled]
+        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
+
+
+def _classification_titles(text: str, brand: str | None = None) -> list[str]:
+    """Both chains: one strips a flag's dashes, one keeps them.
+
+    The aggressive chain is the original one, so command filtering ("git status", "cd /tmp/demo")
+    is unchanged; the dash-preserving chain adds the flags-only view for decorated leftovers
+    such as "✳ --help".
+    """
+    text = _normalize(text)
+    forms = _classification_chain(text, AGGRESSIVE_UNDECORATION_RE, brand)
+    for title in _classification_chain(text, DECORATION_RE, brand):
+        if title not in forms:
+            forms.append(title)
+    return forms
 
 
 @functools.lru_cache(maxsize=512)
@@ -304,7 +316,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     ):
         return None
     # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
-    bare = DECORATION_RE.sub("", normalized)
+    bare = AGGRESSIVE_UNDECORATION_RE.sub("", normalized)
     if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
     if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in classified):
