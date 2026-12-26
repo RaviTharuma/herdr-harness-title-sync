@@ -131,6 +131,18 @@ class TitleTests(unittest.TestCase):
                 pane = {"agent": "hermes", "terminal_title_stripped": title}
                 self.assertEqual(self.module.desired_title(pane), expected)
 
+    def test_flags_behind_a_sparkle_or_emoji_are_hidden(self) -> None:
+        # The decoration strip must not eat the dashes: "✳ --help" is the leftover of a launch, not a task.
+        for agent, title in (
+            ("omp", "omp: π ✳ --help"),
+            ("omp", "omp: π 🚀 --help"),
+            ("omp", "omp: ✳ --help"),
+            ("codex", "codex: ✳ --dry-run"),
+            ("hermes", "✳ --verbose"),
+        ):
+            with self.subTest(agent=agent, title=title):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
+
     def test_flags_left_by_a_launch_command_are_not_titles(self) -> None:
         for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x"),
             ("omp", "oh my pi --resume"), ("omp", "Oh My Pi --resume abc"), ("codex", "--model=x -v"),

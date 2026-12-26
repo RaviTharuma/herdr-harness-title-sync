@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+Flags left over from a launch command are hidden even when they sit behind a ✳ or emoji. Undecoration used to eat the dashes together with the symbol, so `omp: π ✳ --help` or `codex: ✳ --dry-run` showed as a task. It now keeps the dashes, and the flags check sees `--help` again.
+
+```toon
+fixed[1]{area,change}:
+  decorated flags,"undecoration keeps a flag's leading dashes, so `✳ --help` reads as leftover flags instead of a task"
+```
+
 ## 0.1.5
 
 In OMP and Pi panes the π symbol right before the task is removed even without a separator, so `omp: π Review` and `π Review` show as `OMP: Review`. Other harnesses keep π as title text, as in `Claude: π is 3.14`.

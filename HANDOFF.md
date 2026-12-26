@@ -22,11 +22,7 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 Fix these small, non-blocking review gaps with the next change:
 
-```toon
-gaps[2]{input,result}:
-  "`omp: π ✳ --help`",flags right behind ✳ or an emoji still show because the decoration strip eats the dashes
-  "`π is 3.14` in an OMP or Pi pane",a real title that starts with π and a space loses the symbol
-```
+No non-blocking gaps are open. A real OMP or Pi title that starts with `π ` loses the symbol by design; see [Decisions](DECISIONS.md).
 
 ## Open decisions
 

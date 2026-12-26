@@ -72,6 +72,8 @@ PI_SYMBOL_RE = re.compile(r"^π\s+")
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
+# Undecoration strips a leading ✳ or emoji but keeps the dashes of a flag, as in "✳ --help".
+DECORATION_RE = re.compile(r"^(?:[^\wπ./~{\\-]|-+(?![\w-]))+", re.UNICODE)
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -211,7 +213,7 @@ def _clean(text: str, brand: str | None = None) -> str:
     while True:  # Harness names can stack, as in "omp: π ⠋ Review".
         previous = text
         text = SPINNER_RE.sub("", text).strip()
-        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+        decoration = DECORATION_RE.match(text)
         symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration[0]) if decoration else ""
         rest = text[decoration.end() :] if decoration else text
         match = PREFIX_RE.match(rest)
@@ -234,7 +236,7 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
     titles = [_normalize(text)]
     while True:
-        undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
+        undecorated = DECORATION_RE.sub("", titles[-1])
         peeled = PREFIX_RE.sub("", undecorated).strip()
         # One layer per pass, so the flags check still sees "--help" in "omp: π ⠋ --help".
         if peeled == undecorated and brand is not None and _names_brand("π", brand):
@@ -297,7 +299,7 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     ):
         return None
     # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
-    bare = re.sub(r"^[^\wπ./~{\\]+", "", normalized)
+    bare = DECORATION_RE.sub("", normalized)
     if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
     if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in classified):
