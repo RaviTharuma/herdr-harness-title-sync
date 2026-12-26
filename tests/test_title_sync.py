@@ -139,6 +139,8 @@ class TitleTests(unittest.TestCase):
             ("omp", "omp: ✳ --help"),
             ("codex", "codex: ✳ --dry-run"),
             ("hermes", "✳ --verbose"),
+            ("codex", "codex: ✳ --cd /tmp/demo"),
+            ("omp", "✳ --rm x.txt"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))

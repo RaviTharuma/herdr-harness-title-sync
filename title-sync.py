@@ -74,6 +74,8 @@ FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
 # Undecoration strips a leading ✳ or emoji but keeps the dashes of a flag, as in "✳ --help".
 DECORATION_RE = re.compile(r"^(?:[^\wπ./~{\\-]|-+(?![\w-]))+", re.UNICODE)
+# The aggressive form strips the dashes too, so a decorated "✳ --cd /tmp/demo" still exposes "cd /tmp/demo".
+AGGRESSIVE_UNDECORATION_RE = re.compile(r"^[^\wπ./~{\\]+", re.UNICODE)
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -244,7 +246,10 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
-        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
+        # The dash-preserving undecoration keeps "--cd /tmp/demo"; the aggressive form also
+        # exposes it without dashes, so a flag with a separate value still reads as "cd /tmp/demo".
+        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated),
+                   AGGRESSIVE_UNDECORATION_RE.sub("", undecorated), peeled]
 
 
 @functools.lru_cache(maxsize=512)
