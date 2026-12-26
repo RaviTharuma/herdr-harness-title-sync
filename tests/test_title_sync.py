@@ -144,6 +144,7 @@ class TitleTests(unittest.TestCase):
             ("codex", "codex: --cd /tmp/demo"),
             ("codex", "--git status"),
             ("codex", "✳ --codex: git status"),
+            ("codex", "✳ --codex: --help"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
@@ -151,6 +152,8 @@ class TitleTests(unittest.TestCase):
         for agent, title, expected in (
             ("codex", "✳ --codex:", None),
             ("codex", "Codex: ✳ --Codex: Review patch", "Codex: --Review patch"),
+            # A frame inside the title must not join two words into a fake flag.
+            ("codex", "✳ --verbose⠋ fails", "Codex: --verbose⠋ fails"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)

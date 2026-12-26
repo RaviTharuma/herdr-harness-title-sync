@@ -2,11 +2,11 @@
 
 ## 0.1.6
 
-Flags left over from a launch command are hidden even when they sit behind a ✳ or emoji. Undecoration used to eat the dashes together with the symbol, so `omp: π ✳ --help` or `codex: ✳ --dry-run` showed as a task. It now keeps the dashes, and the flags check sees `--help` again.
+Flags left over from a launch command are hidden even when they sit behind a ✳, a braille frame or a decorative emoji that the strip removes, so `omp: π ✳ --help` and `codex: ✳ --dry-run` no longer show as tasks. The original classification is unchanged: command filtering, empty and default titles and the displayed title all behave as in 0.1.5. A keycap emoji such as `1️⃣` stops the strip at its digit and still shows.
 
 ```toon
 fixed[1]{area,change}:
-  decorated flags,"classification runs two chains: the original dash-stripping one keeps command filtering (`✳ --git status`, `✳ --make test`), and a dash-preserving one adds the flags-only view so `✳ --help` reads as leftover flags instead of a task"
+  decorated flags,"the flags-only check reads the original forms plus a dash-preserving view that keeps words apart, so `✳ --help` reads as leftover flags while `✳ --verbose⠋ fails` stays a task"
 ```
 
 ## 0.1.5

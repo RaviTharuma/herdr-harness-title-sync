@@ -76,6 +76,10 @@ SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
 DECORATION_RE = re.compile(r"^(?:[^\wπ./~{\\-]|-+(?![\w-]))+", re.UNICODE)
 # The aggressive form strips the dashes too, so a decorated "✳ --cd /tmp/demo" still exposes "cd /tmp/demo".
 AGGRESSIVE_UNDECORATION_RE = re.compile(r"^[^\wπ./~{\\]+", re.UNICODE)
+# v0.1.5 removed a frame together with the space behind it, joining the words around it.
+FRAME_JOIN_RE = re.compile(r"[\u2800-\u28ff]\s*")
+# The flags-only view keeps the words apart, so "--verbose⠋ fails" cannot read as one flag.
+FRAME_SPACE_RE = re.compile(r"\s*[\u2800-\u28ff]+\s*")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -234,7 +238,8 @@ def _clean(text: str, brand: str | None = None) -> str:
             return (kept + text).strip()
 
 
-def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str | None) -> list[str]:
+def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str | None,
+                           frames: re.Pattern[str] = FRAME_JOIN_RE, frame_repl: str = "") -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
     titles = [text]
     while True:
@@ -246,7 +251,7 @@ def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str |
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
-        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
+        titles += [undecorated, frames.sub(frame_repl, undecorated).strip() or undecorated, peeled]
 
 
 def _classification_titles(text: str, brand: str | None = None) -> list[str]:
@@ -256,7 +261,7 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
 
 def _flag_forms(text: str, brand: str | None = None) -> list[str]:
     """Dash-preserving forms, so the flags check still sees the "--help" behind a ✳ or emoji."""
-    return _classification_chain(_normalize(text), DECORATION_RE, brand)
+    return _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " ")
 
 
 @functools.lru_cache(maxsize=512)
@@ -314,7 +319,9 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     bare = AGGRESSIVE_UNDECORATION_RE.sub("", normalized)
     if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
-    if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in _flag_forms(normalized, brand)):
+    if not from_database and any(
+        FLAGS_ONLY_RE.fullmatch(title) for title in classified + _flag_forms(normalized, brand)
+    ):
         return None  # Flags left over from a launch command, such as "omp: π ✳ --help".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
