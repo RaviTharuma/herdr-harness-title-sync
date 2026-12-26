@@ -1,6 +1,6 @@
 id = "ravitharuma.harness-title-sync"
 name = "Harness Title Sync"
-version = "0.1.5"
+version = "0.1.6"
 min_herdr_version = "0.9.0"
 description = "Show trusted coding-agent task titles in Herdr pane metadata."
 platforms = ["linux", "macos"]

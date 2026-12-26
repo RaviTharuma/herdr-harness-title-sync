@@ -131,6 +131,40 @@ class TitleTests(unittest.TestCase):
                 pane = {"agent": "hermes", "terminal_title_stripped": title}
                 self.assertEqual(self.module.desired_title(pane), expected)
 
+    def test_flags_behind_a_sparkle_or_emoji_are_hidden(self) -> None:
+        # The decoration strip must not eat the dashes: "✳ --help" is the leftover of a launch, not a task.
+        for agent, title in (
+            ("omp", "omp: π ✳ --help"),
+            ("omp", "omp: π 🚀 --help"),
+            ("omp", "omp: ✳ --help"),
+            ("codex", "codex: ✳ --dry-run"),
+            ("hermes", "✳ --verbose"),
+            ("codex", "codex: ✳ --cd /tmp/demo"),
+            ("omp", "✳ --rm x.txt"),
+            ("codex", "codex: --cd /tmp/demo"),
+            ("codex", "--git status"),
+            ("codex", "✳ --codex: git status"),
+            ("codex", "✳ --codex: --help"),
+            ("codex", "Codex: ⠋ --one⠋--two"),
+            ("codex", "✳ --Codex: --one⠋--two"),
+            ("codex", "✳ --Codex: ✳ --help"),
+        ):
+            with self.subTest(agent=agent, title=title):
+                self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
+        # The empty/default-title and display rules stay on the original chain.
+        for agent, title, expected in (
+            ("codex", "✳ --codex:", None),
+            ("codex", "Codex: ✳ --Codex: Review patch", "Codex: --Review patch"),
+            # A frame inside the title must not join two words into a fake flag.
+            ("codex", "✳ --verbose⠋ fails", "Codex: --verbose⠋ fails"),
+            # A task ending in a frame keeps its v0.1.5 display.
+            ("codex", "Codex: Explain sh -lc ⠋", "Codex: Explain sh -lc ⠋"),
+            # A frame inside a flag value breaks the value, so the title stays a task.
+            ("codex", "✳ --verbose=on⠋fails", "Codex: --verbose=on⠋fails"),
+        ):
+            with self.subTest(agent=agent, title=title):
+                self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
+
     def test_flags_left_by_a_launch_command_are_not_titles(self) -> None:
         for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x"),
             ("omp", "oh my pi --resume"), ("omp", "Oh My Pi --resume abc"), ("codex", "--model=x -v"),
@@ -179,6 +213,17 @@ class TitleTests(unittest.TestCase):
                 for title in ("sort imports", "find bugs", "Claude --resume fails"):
                     with self.subTest(fallback=title):
                         self.assertEqual(self.module.desired_title({"agent": "hermes"}, title), f"Hermes: {title}")
+
+    def test_a_decorated_installed_command_with_a_flag_is_hidden(self) -> None:
+        with tempfile.TemporaryDirectory() as bin_dir:
+            tool = Path(bin_dir) / "f4ke"
+            tool.write_text("#!/bin/sh\n")
+            tool.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": bin_dir}):
+                self.module._is_installed.cache_clear()
+                for title in ("✳ --f4ke test", "--f4ke test"):
+                    with self.subTest(title=title):
+                        self.assertIsNone(self.module.desired_title({"agent": "codex", "terminal_title": title}))
 
     def test_a_program_installed_later_counts_after_the_next_refresh(self) -> None:
         pane = {"agent": "codex", "terminal_title": "newtool run"}

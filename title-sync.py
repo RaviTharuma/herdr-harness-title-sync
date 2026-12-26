@@ -72,6 +72,16 @@ PI_SYMBOL_RE = re.compile(r"^π\s+")
 FLAGS_ONLY_RE = re.compile(r"(?:--?[A-Za-z][\w-]*(?:=\S*)?(?:\s+|$))+")
 # Braille frames animate while a harness works; a copied frame would freeze in the pane title.
 SPINNER_RE = re.compile(r"^(?:(?:✳️?|[\u2800-\u28ff])\s*)+")
+# Undecoration strips a leading ✳ or emoji but keeps the dashes of a flag, as in "✳ --help".
+DECORATION_RE = re.compile(r"^(?:[^\wπ./~{\\-]|-+(?![\w-]))+", re.UNICODE)
+# The aggressive form strips the dashes too, so a decorated "✳ --cd /tmp/demo" still exposes "cd /tmp/demo".
+AGGRESSIVE_UNDECORATION_RE = re.compile(r"^[^\wπ./~{\\]+", re.UNICODE)
+# v0.1.5 removed a frame together with the space behind it, joining the words around it.
+FRAME_JOIN_RE = re.compile(r"[\u2800-\u28ff]\s*")
+# The flags-only view keeps the words apart, so "--verbose⠋ fails" cannot read as one flag.
+FRAME_SPACE_RE = re.compile(r"\s*[\u2800-\u28ff]+\s*")
+# Every spinner symbol anywhere in a title, ✳ and braille alike; a value must not swallow one.
+FRAME_ANY_RE = re.compile(r"(?:✳️?|[\u2800-\u28ff])")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -211,7 +221,7 @@ def _clean(text: str, brand: str | None = None) -> str:
     while True:  # Harness names can stack, as in "omp: π ⠋ Review".
         previous = text
         text = SPINNER_RE.sub("", text).strip()
-        decoration = re.match(r"^[^\wπ./~{\\]+", text, flags=re.UNICODE)
+        decoration = AGGRESSIVE_UNDECORATION_RE.match(text)
         symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration[0]) if decoration else ""
         rest = text[decoration.end() :] if decoration else text
         match = PREFIX_RE.match(rest)
@@ -230,11 +240,12 @@ def _clean(text: str, brand: str | None = None) -> str:
             return (kept + text).strip()
 
 
-def _classification_titles(text: str, brand: str | None = None) -> list[str]:
+def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str | None,
+                           frames: re.Pattern[str] = FRAME_JOIN_RE, frame_repl: str = "") -> list[str]:
     """Every form of the title while decoration and harness prefixes are peeled off."""
-    titles = [_normalize(text)]
+    titles = [text]
     while True:
-        undecorated = re.sub(r"^[^\wπ./~{\\]+", "", titles[-1], flags=re.UNICODE)
+        undecorated = undecoration.sub("", titles[-1])
         peeled = PREFIX_RE.sub("", undecorated).strip()
         # One layer per pass, so the flags check still sees "--help" in "omp: π ⠋ --help".
         if peeled == undecorated and brand is not None and _names_brand("π", brand):
@@ -242,7 +253,26 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
-        titles += [undecorated, re.sub(r"[\u2800-\u28ff]\s*", "", undecorated), peeled]
+        titles += [undecorated, frames.sub(frame_repl, undecorated), peeled]
+
+
+def _classification_titles(text: str, brand: str | None = None) -> list[str]:
+    """The original forms: the last one still feeds the empty and default-title checks."""
+    return _classification_chain(_normalize(text), AGGRESSIVE_UNDECORATION_RE, brand)
+
+
+def _flag_forms(text: str, brand: str | None = None) -> list[str]:
+    """Frame-free forms of both chains: a flag view never lets a frame join two words or hide in a value."""
+    forms: list[str] = []
+    for chain in (
+        _classification_chain(_normalize(text), AGGRESSIVE_UNDECORATION_RE, brand, FRAME_SPACE_RE, " "),
+        _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " "),
+    ):
+        for title in chain:
+            view = " ".join(FRAME_ANY_RE.sub(" ", title).split())
+            if view and view not in forms:
+                forms.append(view)
+    return forms
 
 
 @functools.lru_cache(maxsize=512)
@@ -297,11 +327,13 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     ):
         return None
     # Only a bare title can be a shell's; behind a harness name, as in "π > test login", the harness wrote it.
-    bare = re.sub(r"^[^\wπ./~{\\]+", "", normalized)
+    bare = AGGRESSIVE_UNDECORATION_RE.sub("", normalized)
     if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
-    if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in classified):
-        return None  # Flags left over from a launch command, such as "Pi: --help".
+    if not from_database and any(
+        FLAGS_ONLY_RE.fullmatch(title) for title in classified + _flag_forms(normalized, brand)
+    ):
+        return None  # Flags left over from a launch command, such as "omp: π ✳ --help".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
     return f"{brand}: {cleaned}" if cleaned else None

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+Flags left over from a launch command are hidden even when they sit behind a ✳, a braille frame or a decorative emoji that the strip removes, so `omp: π ✳ --help` and `codex: ✳ --dry-run` no longer show as tasks. The original classification is unchanged: command filtering, empty and default titles and the displayed title all behave as in 0.1.5. A keycap emoji such as `1️⃣` stops the strip at its digit and still shows.
+
+```toon
+fixed[1]{area,change}:
+  decorated flags,"the flags-only check reads the original forms plus a dash-preserving view that keeps words apart, so `✳ --help` reads as leftover flags while `✳ --verbose⠋ fails` stays a task"
+```
+
 ## 0.1.5
 
 In OMP and Pi panes the π symbol right before the task is removed even without a separator, so `omp: π Review` and `π Review` show as `OMP: Review`. Other harnesses keep π as title text, as in `Claude: π is 3.14`.
