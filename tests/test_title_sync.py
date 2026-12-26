@@ -145,6 +145,7 @@ class TitleTests(unittest.TestCase):
             ("codex", "--git status"),
             ("codex", "✳ --codex: git status"),
             ("codex", "✳ --codex: --help"),
+            ("codex", "Codex: ⠋ --one⠋--two"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
@@ -154,6 +155,8 @@ class TitleTests(unittest.TestCase):
             ("codex", "Codex: ✳ --Codex: Review patch", "Codex: --Review patch"),
             # A frame inside the title must not join two words into a fake flag.
             ("codex", "✳ --verbose⠋ fails", "Codex: --verbose⠋ fails"),
+            # A task ending in a frame keeps its v0.1.5 display.
+            ("codex", "Codex: Explain sh -lc ⠋", "Codex: Explain sh -lc ⠋"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)

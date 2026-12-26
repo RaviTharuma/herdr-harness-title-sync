@@ -251,7 +251,7 @@ def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str |
         if peeled == titles[-1]:
             return titles
         # A launch command is only recognizable while its harness name is still there.
-        titles += [undecorated, frames.sub(frame_repl, undecorated).strip() or undecorated, peeled]
+        titles += [undecorated, frames.sub(frame_repl, undecorated), peeled]
 
 
 def _classification_titles(text: str, brand: str | None = None) -> list[str]:
@@ -261,7 +261,14 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
 
 def _flag_forms(text: str, brand: str | None = None) -> list[str]:
     """Dash-preserving forms, so the flags check still sees the "--help" behind a ✳ or emoji."""
-    return _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " ")
+    forms: list[str] = []
+    for title in _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " "):
+        # The chain stops at its fixed point, so also add the frame-separated view of every form.
+        for view in (title, FRAME_SPACE_RE.sub(" ", title)):
+            view = view.strip()
+            if view and view not in forms:
+                forms.append(view)
+    return forms
 
 
 @functools.lru_cache(maxsize=512)
