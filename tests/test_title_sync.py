@@ -146,6 +146,8 @@ class TitleTests(unittest.TestCase):
             ("codex", "✳ --codex: git status"),
             ("codex", "✳ --codex: --help"),
             ("codex", "Codex: ⠋ --one⠋--two"),
+            ("codex", "✳ --Codex: --one⠋--two"),
+            ("codex", "✳ --Codex: ✳ --help"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
@@ -157,6 +159,8 @@ class TitleTests(unittest.TestCase):
             ("codex", "✳ --verbose⠋ fails", "Codex: --verbose⠋ fails"),
             # A task ending in a frame keeps its v0.1.5 display.
             ("codex", "Codex: Explain sh -lc ⠋", "Codex: Explain sh -lc ⠋"),
+            # A frame inside a flag value breaks the value, so the title stays a task.
+            ("codex", "✳ --verbose=on⠋fails", "Codex: --verbose=on⠋fails"),
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)

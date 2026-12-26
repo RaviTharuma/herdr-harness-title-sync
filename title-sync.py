@@ -80,6 +80,8 @@ AGGRESSIVE_UNDECORATION_RE = re.compile(r"^[^\wπ./~{\\]+", re.UNICODE)
 FRAME_JOIN_RE = re.compile(r"[\u2800-\u28ff]\s*")
 # The flags-only view keeps the words apart, so "--verbose⠋ fails" cannot read as one flag.
 FRAME_SPACE_RE = re.compile(r"\s*[\u2800-\u28ff]+\s*")
+# Every spinner symbol anywhere in a title, ✳ and braille alike; a value must not swallow one.
+FRAME_ANY_RE = re.compile(r"(?:✳️?|[\u2800-\u28ff])")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
 # Default prompt titles of common shells: user@host first, "host: path", or a trailing home path.
 PROMPT_RE = re.compile(
@@ -260,12 +262,14 @@ def _classification_titles(text: str, brand: str | None = None) -> list[str]:
 
 
 def _flag_forms(text: str, brand: str | None = None) -> list[str]:
-    """Dash-preserving forms, so the flags check still sees the "--help" behind a ✳ or emoji."""
+    """Frame-free forms of both chains: a flag view never lets a frame join two words or hide in a value."""
     forms: list[str] = []
-    for title in _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " "):
-        # The chain stops at its fixed point, so also add the frame-separated view of every form.
-        for view in (title, FRAME_SPACE_RE.sub(" ", title)):
-            view = view.strip()
+    for chain in (
+        _classification_chain(_normalize(text), AGGRESSIVE_UNDECORATION_RE, brand, FRAME_SPACE_RE, " "),
+        _classification_chain(_normalize(text), DECORATION_RE, brand, FRAME_SPACE_RE, " "),
+    ):
+        for title in chain:
+            view = " ".join(FRAME_ANY_RE.sub(" ", title).split())
             if view and view not in forms:
                 forms.append(view)
     return forms
