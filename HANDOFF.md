@@ -20,8 +20,6 @@ The native manifest, per-session worker, synthetic socket tests, end-to-end test
 
 ## Next steps
 
-Fix these small, non-blocking review gaps with the next change:
-
 No non-blocking gaps are open. A real OMP or Pi title that starts with `π ` loses the symbol by design; see [Decisions](DECISIONS.md).
 
 ## Open decisions

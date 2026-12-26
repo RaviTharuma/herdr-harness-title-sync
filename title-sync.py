@@ -215,7 +215,7 @@ def _clean(text: str, brand: str | None = None) -> str:
     while True:  # Harness names can stack, as in "omp: π ⠋ Review".
         previous = text
         text = SPINNER_RE.sub("", text).strip()
-        decoration = DECORATION_RE.match(text)
+        decoration = AGGRESSIVE_UNDECORATION_RE.match(text)
         symbols = re.sub(r"[\u2800-\u28ff]+\s*", "", decoration[0]) if decoration else ""
         rest = text[decoration.end() :] if decoration else text
         match = PREFIX_RE.match(rest)
@@ -250,18 +250,13 @@ def _classification_chain(text: str, undecoration: re.Pattern[str], brand: str |
 
 
 def _classification_titles(text: str, brand: str | None = None) -> list[str]:
-    """Both chains: one strips a flag's dashes, one keeps them.
+    """The original forms: the last one still feeds the empty and default-title checks."""
+    return _classification_chain(_normalize(text), AGGRESSIVE_UNDECORATION_RE, brand)
 
-    The aggressive chain is the original one, so command filtering ("git status", "cd /tmp/demo")
-    is unchanged; the dash-preserving chain adds the flags-only view for decorated leftovers
-    such as "✳ --help".
-    """
-    text = _normalize(text)
-    forms = _classification_chain(text, AGGRESSIVE_UNDECORATION_RE, brand)
-    for title in _classification_chain(text, DECORATION_RE, brand):
-        if title not in forms:
-            forms.append(title)
-    return forms
+
+def _flag_forms(text: str, brand: str | None = None) -> list[str]:
+    """Dash-preserving forms, so the flags check still sees the "--help" behind a ✳ or emoji."""
+    return _classification_chain(_normalize(text), DECORATION_RE, brand)
 
 
 @functools.lru_cache(maxsize=512)
@@ -319,8 +314,8 @@ def desired_title(pane: dict[str, Any], fallback: str | None = None) -> str | No
     bare = AGGRESSIVE_UNDECORATION_RE.sub("", normalized)
     if not from_database and (_is_installed_command(bare) or LAUNCH_RE.fullmatch(bare)):
         return None  # Such as "make test" or "Hermes --resume".
-    if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in classified):
-        return None  # Flags left over from a launch command, such as "Pi: --help".
+    if not from_database and any(FLAGS_ONLY_RE.fullmatch(title) for title in _flag_forms(normalized, brand)):
+        return None  # Flags left over from a launch command, such as "omp: π ✳ --help".
     available = MAX_TITLE_CHARS - len(brand) - 2
     cleaned = cleaned[:available].rstrip()
     return f"{brand}: {cleaned}" if cleaned else None

@@ -147,6 +147,13 @@ class TitleTests(unittest.TestCase):
         ):
             with self.subTest(agent=agent, title=title):
                 self.assertIsNone(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}))
+        # The empty/default-title and display rules stay on the original chain.
+        for agent, title, expected in (
+            ("codex", "✳ --codex:", None),
+            ("codex", "Codex: ✳ --Codex: Review patch", "Codex: --Review patch"),
+        ):
+            with self.subTest(agent=agent, title=title):
+                self.assertEqual(self.module.desired_title({"agent": agent, "terminal_title_stripped": title}), expected)
 
     def test_flags_left_by_a_launch_command_are_not_titles(self) -> None:
         for agent, title in (("hermes", "Hermes --resume"), ("codex", "Codex: -h"), ("pi", "Pi: ⠋ ⠋ --help"), ("omp", "OMP --model x"),
